@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -170,6 +170,59 @@ describe('fileValidation', () => {
       await assert.rejects(
         validateConversionRequest({ inputPath, outputDirectory, targetFormat: 'pdf' }, supports)
       )
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('rejects a broken symlink at the output destination', async (t) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'converter-test-'))
+
+    try {
+      const inputPath = path.join(dir, 'example.docx')
+      const outputPath = path.join(dir, 'example.pdf')
+      await writeFile(inputPath, 'test content')
+
+      try {
+        await symlink(path.join(dir, 'missing-target.pdf'), outputPath)
+      } catch (err) {
+        if (process.platform === 'win32' && (err as NodeJS.ErrnoException).code === 'EPERM') {
+          t.skip('Symlink creation requires elevated privileges on Windows')
+          return
+        }
+        throw err
+      }
+
+      await assert.rejects(
+        validateConversionRequest(
+          { inputPath, outputDirectory: dir, targetFormat: 'pdf' },
+          supports
+        ),
+        /Output file .* already exists/
+      )
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('returns a resolved absolute output path for a relative outputDirectory', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'converter-test-'))
+
+    try {
+      const inputPath = path.join(dir, 'example.docx')
+      await writeFile(inputPath, 'test content')
+
+      const relativeOutputDir = path.relative(process.cwd(), dir)
+      const result = await validateConversionRequest(
+        {
+          inputPath,
+          outputDirectory: relativeOutputDir,
+          targetFormat: 'pdf'
+        },
+        supports
+      )
+
+      assert.equal(result, path.resolve(dir, 'example.pdf'))
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
