@@ -26,6 +26,7 @@ const conversionTargets = {
 export interface LibreOfficeEngineDependencies {
   findExecutable?: () => Promise<string | null>
   executeProcess?: typeof runProcess
+  removeWorkspace?: (workspace: string) => Promise<void>
 }
 
 function formatProcessOutput(result: ProcessResult, maxLength = 500): string {
@@ -43,6 +44,7 @@ export class LibreOfficeEngine implements ConversionEngine {
   private discoveryPromise: Promise<string | null> | null = null
   private readonly findExecutable: () => Promise<string | null>
   private readonly executeProcess: typeof runProcess
+  private readonly removeWorkspace: (workspace: string) => Promise<void>
 
   constructor(
     private readonly logger: Logger,
@@ -50,6 +52,15 @@ export class LibreOfficeEngine implements ConversionEngine {
   ) {
     this.findExecutable = dependencies.findExecutable ?? findLibreOfficeExecutable
     this.executeProcess = dependencies.executeProcess ?? runProcess
+    this.removeWorkspace =
+      dependencies.removeWorkspace ??
+      ((workspace) =>
+        rm(workspace, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 100
+        }))
   }
 
   private discoverExecutable(): Promise<string | null> {
@@ -161,10 +172,15 @@ export class LibreOfficeEngine implements ConversionEngine {
         engine: this.id
       }
     } finally {
-      await rm(workspace, {
-        recursive: true,
-        force: true
-      })
+      try {
+        await this.removeWorkspace(workspace)
+      } catch (cleanupError) {
+        this.logger.warn('conversion.cleanup_failed', {
+          engine: this.id,
+          workspace,
+          error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+        })
+      }
     }
   }
 }
