@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerFileHandlers } from './ipc/files'
+import { registerWindowHandlers } from './ipc/window'
 import icon from '../../resources/icon.png?asset'
 
 import { registerConversionHandlers } from './ipc/conversions'
@@ -9,14 +10,30 @@ import { registerConversionHandlers } from './ipc/conversions'
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: 920,
+    height: 700,
+    minWidth: 540,
+    minHeight: 560,
+    backgroundColor: '#141414',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true
+    }
+  })
+
+  mainWindow.on('maximize', () => {
+    if (!mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('window:maximize-changed', true)
+    }
+  })
+
+  mainWindow.on('unmaximize', () => {
+    if (!mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('window:maximize-changed', false)
     }
   })
 
@@ -66,6 +83,7 @@ app.whenReady().then(() => {
 
   registerFileHandlers()
   registerConversionHandlers()
+  registerWindowHandlers()
 
   createWindow()
 
