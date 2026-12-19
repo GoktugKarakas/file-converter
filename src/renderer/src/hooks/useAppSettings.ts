@@ -27,7 +27,7 @@ export interface UseAppSettingsResult {
 export function useAppSettings(): UseAppSettingsResult {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettingsCache())
   const [engineStatuses, setEngineStatuses] = useState<EngineStatus[]>([])
-  const [appVersion, setAppVersion] = useState<string>('1.0.0')
+  const [appVersion, setAppVersion] = useState<string>('')
   const settingsRef = useRef<AppSettings>(settings)
   const hasMountedThemeRef = useRef(false)
   const themeTransitionTimerRef = useRef<number | null>(null)

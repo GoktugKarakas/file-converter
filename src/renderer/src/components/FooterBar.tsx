@@ -78,7 +78,7 @@ export function FooterBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 text-[var(--text-secondary)]">
-        <span className="tabular-nums">v{version}</span>
+        {version && <span className="tabular-nums">v{version}</span>}
         <Tooltip
           label="Keyboard shortcuts"
           shortcut={keybinds.openKeybinds}
