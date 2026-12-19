@@ -57,7 +57,7 @@ jobs:
           "version=$tagVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "is_prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-            - name: Guard against modifying published releases
+      - name: Guard against modifying published releases
         id: release_check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
