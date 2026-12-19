@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { runProcess } from '../processRunner'
+import { ProcessAbortedError, runProcess } from '../processRunner'
 
 describe('runProcess', () => {
   // 1. Successful execution
@@ -296,6 +296,36 @@ describe('runProcess', () => {
       }
       killIfAlive(grandchildPid)
       await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  test('rejects immediately when signal is already aborted', async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    await assert.rejects(
+      runProcess(process.execPath, ['-e', 'console.log("should not run")'], {
+        signal: controller.signal
+      }),
+      ProcessAbortedError
+    )
+  })
+
+  test('terminates a running process when signal aborts mid-execution', async () => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 150)
+
+    try {
+      await assert.rejects(
+        runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          timeoutMs: 10_000,
+          killGraceMs: 500,
+          signal: controller.signal
+        }),
+        ProcessAbortedError
+      )
+    } finally {
+      clearTimeout(timer)
     }
   })
 })

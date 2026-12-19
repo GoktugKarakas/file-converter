@@ -6,11 +6,27 @@ export interface ProcessResult {
   stderr: string
 }
 
+export class ProcessAbortedError extends Error {
+  constructor(message = 'Process aborted') {
+    super(message)
+    this.name = 'ProcessAbortedError'
+  }
+}
+
+export function isAbortError(error: unknown): boolean {
+  return (
+    error instanceof ProcessAbortedError ||
+    (error instanceof Error &&
+      (error.name === 'AbortError' || error.name === 'ProcessAbortedError'))
+  )
+}
+
 export interface ProcessOptions {
   timeoutMs?: number
   cwd?: string
   maxOutputBytes?: number
   killGraceMs?: number
+  signal?: AbortSignal
 }
 
 export function formatProcessOutput(result: ProcessResult, maxLength = 500): string {
@@ -26,7 +42,13 @@ export function runProcess(
   args: string[],
   options: ProcessOptions = {}
 ): Promise<ProcessResult> {
-  const { timeoutMs = 30_000, cwd, maxOutputBytes = 1024 * 1024, killGraceMs = 2000 } = options
+  const {
+    timeoutMs = 30_000,
+    cwd,
+    maxOutputBytes = 1024 * 1024,
+    killGraceMs = 2000,
+    signal
+  } = options
   const isWindows = process.platform === 'win32'
 
   for (const [name, value] of Object.entries({
@@ -37,6 +59,10 @@ export function runProcess(
     if (!Number.isSafeInteger(value) || value <= 0) {
       return Promise.reject(new RangeError(`${name} must be a positive integer`))
     }
+  }
+
+  if (signal?.aborted) {
+    return Promise.reject(new ProcessAbortedError())
   }
 
   return new Promise<ProcessResult>((resolve, reject) => {
@@ -139,8 +165,14 @@ export function runProcess(
       requestTermination(new Error(`Process timed out after ${timeoutMs}ms`))
     }, timeoutMs)
 
+    const onAbort = (): void => {
+      requestTermination(new ProcessAbortedError())
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+
     const cleanup = (): void => {
       clearTimeout(timeout)
+      signal?.removeEventListener('abort', onAbort)
       if (graceTimer) clearTimeout(graceTimer)
       if (settleTimer) clearTimeout(settleTimer)
     }

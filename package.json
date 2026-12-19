@@ -1,10 +1,17 @@
 {
   "name": "file-converter",
-  "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "version": "1.0.0-beta.1",
+  "description": "Local desktop document converter for converting DOCX, PPTX, and XLSX files to PDF.",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "GoktugKarakas",
+  "homepage": "https://github.com/GoktugKarakas/file-converter#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GoktugKarakas/file-converter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/GoktugKarakas/file-converter/issues"
+  },
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -16,10 +23,10 @@
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "install-electron && electron-builder install-app-deps",
-    "build:unpack": "npm run build && electron-builder --dir",
-    "build:win": "npm run build && electron-builder --win",
-    "build:mac": "npm run build && electron-builder --mac",
-    "build:linux": "npm run build && electron-builder --linux",
+    "build:unpack": "npm run build && electron-builder --dir --publish never",
+    "build:win": "npm run build && electron-builder --win --x64 --publish never",
+    "build:mac": "npm run build && electron-builder --mac --publish never",
+    "build:linux": "npm run build && electron-builder --linux --publish never",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "tsx --test \"src/**/*.unit.test.ts\"",
     "test:integration": "tsx --test \"src/**/*.integration.test.ts\"",

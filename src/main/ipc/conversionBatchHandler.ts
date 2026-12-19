@@ -1,7 +1,12 @@
 import path from 'node:path'
 
 import { isSupportedFormat } from '../conversion/utils/fileValidation'
-import type { BatchItemResult, ConversionRequest } from '../../shared/conversion'
+import {
+  ENGINE_PREFERENCES,
+  type BatchItemResult,
+  type ConversionRequest,
+  type EnginePreference
+} from '../../shared/conversion'
 
 export const MAX_BATCH_SIZE = 100
 
@@ -12,6 +17,10 @@ function isValidAbsolutePath(value: unknown): value is string {
     !value.includes('\0') &&
     path.isAbsolute(value)
   )
+}
+
+export function isEnginePreference(value: unknown): value is EnginePreference {
+  return typeof value === 'string' && ENGINE_PREFERENCES.some((id) => id === value)
 }
 
 export function isConversionRequest(value: unknown): value is ConversionRequest {
@@ -28,29 +37,62 @@ export function isConversionRequest(value: unknown): value is ConversionRequest 
   )
 }
 
-export function createBatchConversionHandler(
-  convertBatch: (requests: ConversionRequest[]) => Promise<BatchItemResult[]>
-): (requests: unknown) => Promise<BatchItemResult[]> {
-  let batchInProgress = false
+export interface BatchConversionController {
+  handleBatch: (requests: unknown, preferredEngineId?: unknown) => Promise<BatchItemResult[]>
+  cancel: () => boolean
+}
 
-  return async (requests: unknown): Promise<BatchItemResult[]> => {
-    if (
-      !Array.isArray(requests) ||
-      requests.length > MAX_BATCH_SIZE ||
-      !requests.every(isConversionRequest)
-    ) {
-      throw new Error('Invalid conversion batch requests')
-    }
+export function createBatchConversionController(
+  runBatch: (
+    requests: ConversionRequest[],
+    options: { preferredEngineId: EnginePreference; signal: AbortSignal }
+  ) => Promise<BatchItemResult[]>
+): BatchConversionController {
+  let activeController: AbortController | null = null
 
-    if (batchInProgress) {
-      throw new Error('A conversion batch is already in progress')
-    }
+  return {
+    async handleBatch(
+      requests: unknown,
+      preferredEngineId: unknown = 'auto'
+    ): Promise<BatchItemResult[]> {
+      if (
+        !Array.isArray(requests) ||
+        requests.length > MAX_BATCH_SIZE ||
+        !requests.every(isConversionRequest)
+      ) {
+        throw new Error('Invalid conversion batch requests')
+      }
 
-    batchInProgress = true
-    try {
-      return await convertBatch(requests)
-    } finally {
-      batchInProgress = false
+      if (!isEnginePreference(preferredEngineId)) {
+        throw new Error('Invalid conversion engine preference')
+      }
+
+      if (activeController !== null) {
+        throw new Error('A conversion batch is already in progress')
+      }
+
+      const controller = new AbortController()
+      activeController = controller
+      try {
+        return await runBatch(requests, { preferredEngineId, signal: controller.signal })
+      } finally {
+        activeController = null
+      }
+    },
+
+    cancel(): boolean {
+      if (activeController === null) {
+        return false
+      }
+      activeController.abort()
+      return true
     }
   }
+}
+
+export function createBatchConversionHandler(
+  convertBatch: (requests: ConversionRequest[]) => Promise<BatchItemResult[]>
+): (requests: unknown, preferredEngineId?: unknown) => Promise<BatchItemResult[]> {
+  const controller = createBatchConversionController((requests) => convertBatch(requests))
+  return controller.handleBatch
 }

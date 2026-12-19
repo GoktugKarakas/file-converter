@@ -8,7 +8,15 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node
 import { MsOfficeEngine } from '../ms-office'
 import type { Logger } from '../../../../shared/logger'
 
-const fixture = fileURLToPath(new URL('./fixtures/sample.docx', import.meta.url))
+const fixtures = [
+  { label: 'DOCX', ext: 'docx', filename: 'sample.docx' },
+  { label: 'XLSX', ext: 'xlsx', filename: 'sample.xlsx' },
+  { label: 'PPTX', ext: 'pptx', filename: 'sample.pptx' }
+] as const
+
+const fixturePath = (filename: string): string =>
+  fileURLToPath(new URL(`./fixtures/${filename}`, import.meta.url))
+
 const events: string[] = []
 
 const testLogger: Logger = {
@@ -38,7 +46,7 @@ describe('MsOfficeEngine integration', () => {
     outputDirectory = path.join(root, 'output')
     await mkdir(outputDirectory)
     inputPath = path.join(root, 'sample.docx')
-    await copyFile(fixture, inputPath)
+    await copyFile(fixturePath('sample.docx'), inputPath)
     events.length = 0
   })
 
@@ -46,25 +54,44 @@ describe('MsOfficeEngine integration', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it('converts a DOCX into a nonempty PDF with correct result metadata', async (t) => {
-    if (!available) return t.skip('Microsoft Office is not installed or available')
-    const result = await engine.convert({ inputPath, outputDirectory, targetFormat: 'pdf' })
-    assert.ok(events.includes('conversion.started'))
-    assert.ok(events.includes('conversion.completed'))
+  for (const fixture of fixtures) {
+    it(`converts a ${fixture.label} into a nonempty PDF with correct result metadata`, async (t) => {
+      if (!available || !engine.supports(fixture.ext, 'pdf')) {
+        if (process.env.REQUIRE_MS_OFFICE === '1') {
+          assert.fail(
+            `Microsoft Office support for ${fixture.label} is required (REQUIRE_MS_OFFICE=1)`
+          )
+        }
+        return t.skip(`Microsoft Office ${fixture.label} support is not installed or available`)
+      }
 
-    const expectedOutputPath = path.resolve(outputDirectory, 'sample.pdf')
+      const sourcePath = path.join(root, fixture.filename)
+      if (fixture.filename !== 'sample.docx') {
+        await copyFile(fixturePath(fixture.filename), sourcePath)
+      }
 
-    assert.deepEqual(result, {
-      inputPath,
-      outputPath: expectedOutputPath,
-      engine: 'ms-office'
+      const result = await engine.convert({
+        inputPath: sourcePath,
+        outputDirectory,
+        targetFormat: 'pdf'
+      })
+      assert.ok(events.includes('conversion.started'))
+      assert.ok(events.includes('conversion.completed'))
+
+      const expectedOutputPath = path.resolve(outputDirectory, 'sample.pdf')
+
+      assert.deepEqual(result, {
+        inputPath: sourcePath,
+        outputPath: expectedOutputPath,
+        engine: 'ms-office'
+      })
+
+      const bytes = await readFile(expectedOutputPath)
+      assert.ok(bytes.length > 100)
+      assert.equal(bytes.subarray(0, 5).toString('ascii'), '%PDF-')
+      assert.deepEqual(await readdir(outputDirectory), ['sample.pdf'])
     })
-
-    const bytes = await readFile(expectedOutputPath)
-    assert.ok(bytes.length > 100)
-    assert.equal(bytes.subarray(0, 5).toString('ascii'), '%PDF-')
-    assert.deepEqual(await readdir(outputDirectory), ['sample.pdf'])
-  })
+  }
 
   it('refuses to overwrite an existing destination', async () => {
     const destination = path.join(outputDirectory, 'sample.pdf')

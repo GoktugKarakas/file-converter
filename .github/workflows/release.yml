@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Draft Release (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Validate tag and package version
+        id: version
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if (-not $tag.StartsWith('v')) {
+            throw "Release tag must start with 'v'. Received: $tag"
+          }
+          $tagVersion = $tag.Substring(1)
+
+          $pkg = Get-Content -Raw -Path 'package.json' | ConvertFrom-Json
+          $lock = Get-Content -Raw -Path 'package-lock.json' | ConvertFrom-Json -AsHashtable
+          $lockRootVersion = $lock['packages']['']['version']
+
+          if ($pkg.version -ne $tagVersion) {
+            throw "Tag version ($tagVersion) does not match package.json version ($($pkg.version))."
+          }
+          if ($lock['version'] -ne $tagVersion -or $lockRootVersion -ne $tagVersion) {
+            throw "Tag version ($tagVersion) does not match package-lock.json versions ($($lock['version']) / $lockRootVersion)."
+          }
+
+          $isPrerelease = if ($tagVersion -match '-') { 'true' } else { 'false' }
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$tagVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Guard against modifying published releases
+        id: release_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          $output = gh release view $env:TAG --json isDraft 2>&1
+          if ($LASTEXITCODE -eq 0) {
+            $release = $output | ConvertFrom-Json
+            if (-not $release.isDraft) {
+              throw "Refusing to modify already published release '$env:TAG'."
+            }
+            "release_exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } elseif ($output -match 'release not found') {
+            "release_exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            throw "Failed to inspect existing release state for '$env:TAG': $output"
+          }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Build Windows x64 distributions
+        run: npm run build:win
+
+      - name: Verify release artifacts
+        id: artifacts
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $setupPath = "dist/file-converter-$($env:VERSION)-x64-setup.exe"
+          $portablePath = "dist/file-converter-$($env:VERSION)-x64-portable.exe"
+
+          foreach ($artifact in @($setupPath, $portablePath)) {
+            if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) {
+              throw "Expected release artifact not found: $artifact"
+            }
+            $size = (Get-Item -LiteralPath $artifact).Length
+            if ($size -le 0) {
+              throw "Release artifact is empty: $artifact"
+            }
+            Write-Host "Verified artifact: $artifact ($size bytes)"
+          }
+
+          "setup_path=$setupPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "portable_path=$portablePath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Create or update draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
+          RELEASE_EXISTS: ${{ steps.release_check.outputs.release_exists }}
+          SETUP_PATH: ${{ steps.artifacts.outputs.setup_path }}
+          PORTABLE_PATH: ${{ steps.artifacts.outputs.portable_path }}
+        run: |
+          if ($env:RELEASE_EXISTS -eq 'true') {
+            Write-Host "Updating existing draft release '$env:TAG'..."
+            gh release upload $env:TAG $env:SETUP_PATH $env:PORTABLE_PATH --clobber
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to upload artifacts to existing draft release '$env:TAG'."
+            }
+            exit 0
+          }
+
+          $args = @(
+            'release', 'create', $env:TAG,
+            $env:SETUP_PATH,
+            $env:PORTABLE_PATH,
+            '--draft',
+            '--title', "File Converter $env:TAG",
+            '--generate-notes'
+          )
+          if ($env:IS_PRERELEASE -eq 'true') {
+            $args += '--prerelease'
+          }
+
+          & gh @args
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to create draft GitHub Release '$env:TAG'."
+          }

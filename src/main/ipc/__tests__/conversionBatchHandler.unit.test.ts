@@ -4,8 +4,10 @@ import { describe, test } from 'node:test'
 
 import {
   MAX_BATCH_SIZE,
+  createBatchConversionController,
   createBatchConversionHandler,
-  isConversionRequest
+  isConversionRequest,
+  isEnginePreference
 } from '../conversionBatchHandler'
 import type { BatchItemResult, ConversionRequest } from '../../../shared/conversion'
 
@@ -104,5 +106,43 @@ describe('createBatchConversionHandler', () => {
     await assert.rejects(handler([makeRequest()]), /Batch exploded/)
     assert.deepEqual(await handler([makeRequest()]), [])
     assert.equal(callCount, 3)
+  })
+})
+
+describe('isEnginePreference and createBatchConversionController', () => {
+  test('validates supported engine preferences', () => {
+    assert.equal(isEnginePreference('auto'), true)
+    assert.equal(isEnginePreference('libre-office'), true)
+    assert.equal(isEnginePreference('ms-office'), true)
+    assert.equal(isEnginePreference('unknown'), false)
+    assert.equal(isEnginePreference(123), false)
+  })
+
+  test('validates preferredEngineId and supports cancelling an active batch', async () => {
+    let observedSignal: AbortSignal | undefined
+    let finishBatch!: (results: BatchItemResult[]) => void
+
+    const controller = createBatchConversionController((_requests, options) => {
+      observedSignal = options.signal
+      assert.equal(options.preferredEngineId, 'ms-office')
+      return new Promise((resolve) => {
+        finishBatch = resolve
+      })
+    })
+
+    assert.equal(controller.cancel(), false)
+    await assert.rejects(
+      controller.handleBatch([makeRequest()], 'invalid-engine'),
+      /Invalid conversion engine preference/
+    )
+
+    const batchPromise = controller.handleBatch([makeRequest()], 'ms-office')
+    assert.equal(observedSignal?.aborted, false)
+    assert.equal(controller.cancel(), true)
+    assert.equal(observedSignal?.aborted, true)
+
+    finishBatch([])
+    assert.deepEqual(await batchPromise, [])
+    assert.equal(controller.cancel(), false)
   })
 })
