@@ -8,7 +8,15 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node
 import { LibreOfficeEngine } from '../libre-office'
 import type { Logger } from '../../../../shared/logger'
 
-const fixture = fileURLToPath(new URL('./fixtures/sample.docx', import.meta.url))
+const fixtures = [
+  { label: 'DOCX', filename: 'sample.docx' },
+  { label: 'XLSX', filename: 'sample.xlsx' },
+  { label: 'PPTX', filename: 'sample.pptx' }
+] as const
+
+const fixturePath = (filename: string): string =>
+  fileURLToPath(new URL(`./fixtures/${filename}`, import.meta.url))
+
 const events: string[] = []
 
 const testLogger: Logger = {
@@ -38,7 +46,7 @@ describe('LibreOfficeEngine integration', () => {
     outputDirectory = path.join(root, 'output')
     await mkdir(outputDirectory)
     inputPath = path.join(root, 'sample.docx')
-    await copyFile(fixture, inputPath)
+    await copyFile(fixturePath('sample.docx'), inputPath)
     events.length = 0
   })
 
@@ -46,26 +54,37 @@ describe('LibreOfficeEngine integration', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  //Does successfully convert a Docx
-  it('converts a DOCX into a nonempty PDF with correct result metadata', async (t) => {
-    if (!available) return t.skip('LibreOffice is not installed or discoverable')
-    const result = await engine.convert({ inputPath, outputDirectory, targetFormat: 'pdf' })
-    assert.ok(events.includes('conversion.started'))
-    assert.ok(events.includes('conversion.completed'))
+  for (const fixture of fixtures) {
+    it(`converts a ${fixture.label} into a nonempty PDF with correct result metadata`, async (t) => {
+      if (!available) return t.skip('LibreOffice is not installed or discoverable')
 
-    const expectedOutputPath = path.join(outputDirectory, 'sample.pdf')
+      const sourcePath = path.join(root, fixture.filename)
+      if (fixture.filename !== 'sample.docx') {
+        await copyFile(fixturePath(fixture.filename), sourcePath)
+      }
 
-    assert.deepEqual(result, {
-      inputPath,
-      outputPath: expectedOutputPath,
-      engine: 'libre-office'
+      const result = await engine.convert({
+        inputPath: sourcePath,
+        outputDirectory,
+        targetFormat: 'pdf'
+      })
+      assert.ok(events.includes('conversion.started'))
+      assert.ok(events.includes('conversion.completed'))
+
+      const expectedOutputPath = path.resolve(outputDirectory, 'sample.pdf')
+
+      assert.deepEqual(result, {
+        inputPath: sourcePath,
+        outputPath: expectedOutputPath,
+        engine: 'libre-office'
+      })
+
+      const bytes = await readFile(expectedOutputPath)
+      assert.ok(bytes.length > 100)
+      assert.equal(bytes.subarray(0, 5).toString('ascii'), '%PDF-')
+      assert.deepEqual(await readdir(outputDirectory), ['sample.pdf'])
     })
-
-    const bytes = await readFile(expectedOutputPath)
-    assert.ok(bytes.length > 100)
-    assert.equal(bytes.subarray(0, 5).toString('ascii'), '%PDF-')
-    assert.deepEqual(await readdir(outputDirectory), ['sample.pdf'])
-  })
+  }
 
   //Does it refuse to overwrite an existing destination
   it('refuses to overwrite an existing destination', async () => {
