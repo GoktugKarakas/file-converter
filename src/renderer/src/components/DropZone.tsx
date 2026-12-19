@@ -82,14 +82,14 @@ export function DropZone({
           : 'idle'
 
   const surfaceClasses = disabled
-    ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-surface)] opacity-55'
+    ? 'cursor-not-allowed border-(--border-subtle) bg-(--bg-surface) opacity-55'
     : effectiveState === 'valid'
-      ? 'cursor-copy border-[var(--accent)] bg-[var(--accent-soft)]'
+      ? 'cursor-copy border-(--accent) bg-(--accent-soft)'
       : effectiveState === 'invalid'
-        ? 'cursor-not-allowed border-[var(--status-error)] bg-[var(--status-error-soft)]'
+        ? 'cursor-not-allowed border-(--status-error) bg-(--status-error-soft)'
         : effectiveState === 'added'
-          ? 'cursor-pointer border-[var(--status-success)] bg-[var(--status-success-soft)]'
-          : 'cursor-pointer border-[var(--border-dashed)] bg-[var(--bg-surface)] hover:border-[var(--accent)] hover:bg-[var(--bg-interactive)]'
+          ? 'cursor-pointer border-(--status-success) bg-(--status-success-soft)'
+          : 'cursor-pointer border-(--border-dashed) bg-(--bg-surface) hover:border-(--accent) hover:bg-(--bg-interactive)'
 
   return (
     <Tooltip
@@ -115,9 +115,9 @@ export function DropZone({
       >
         {effectiveState === 'valid' && (
           <>
-            <UploadArrowIcon className="mb-2.5 h-6 w-6 text-[var(--accent)]" />
-            <p className="text-[14px] font-semibold text-[var(--accent)]">Drop to add files</p>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+            <UploadArrowIcon className="mb-2.5 h-6 w-6 text-(--accent)" />
+            <p className="text-[14px] font-semibold text-(--accent)">Drop to add files</p>
+            <p className="mt-1 text-[12px] text-(--text-secondary)">
               Release to add to conversion queue
             </p>
           </>
@@ -125,11 +125,11 @@ export function DropZone({
 
         {effectiveState === 'invalid' && (
           <>
-            <FileXIcon className="mb-2.5 h-6 w-6 text-[var(--status-error)]" />
-            <p className="text-[14px] font-semibold text-[var(--status-error)]">
+            <FileXIcon className="mb-2.5 h-6 w-6 text-(--status-error)" />
+            <p className="text-[14px] font-semibold text-(--status-error)">
               {feedback?.kind === 'invalid' ? feedback.message : 'Unsupported format'}
             </p>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+            <p className="mt-1 text-[12px] text-(--text-secondary)">
               Only DOCX, PPTX, and XLSX files are supported
             </p>
           </>
@@ -137,21 +137,21 @@ export function DropZone({
 
         {effectiveState === 'added' && feedback?.kind === 'added' && (
           <>
-            <AnimatedCheckCircleIcon className="mb-2.5 h-6 w-6 text-[var(--status-success)]" />
-            <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+            <AnimatedCheckCircleIcon className="mb-2.5 h-6 w-6 text-(--status-success)" />
+            <p className="text-[14px] font-semibold text-(--text-primary)">
               {feedback.count} file{feedback.count === 1 ? '' : 's'} added
             </p>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">Ready for conversion</p>
+            <p className="mt-1 text-[12px] text-(--text-secondary)">Ready for conversion</p>
           </>
         )}
 
         {effectiveState === 'idle' && (
           <>
-            <FilesStackIcon className="mb-2.5 h-6 w-6 text-[var(--text-secondary)]" />
-            <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+            <FilesStackIcon className="mb-2.5 h-6 w-6 text-(--text-secondary)" />
+            <p className="text-[14px] font-semibold text-(--text-primary)">
               Drag and drop files here
             </p>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+            <p className="mt-1 text-[12px] text-(--text-secondary)">
               or click to browse · DOCX, PPTX, XLSX
             </p>
           </>

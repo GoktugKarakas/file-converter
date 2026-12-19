@@ -26,13 +26,13 @@ export function BatchSummaryBanner({
 
   const icon =
     state === 'completed' ? (
-      <AnimatedCheckCircleIcon className="h-6 w-6 text-[var(--status-success)]" />
+      <AnimatedCheckCircleIcon className="h-6 w-6 text-(--status-success)" />
     ) : state === 'partial' ? (
-      <AlertTriangleIcon className="h-6 w-6 text-[var(--status-warning)]" />
+      <AlertTriangleIcon className="h-6 w-6 text-(--status-warning)" />
     ) : allCancelled ? (
-      <SlashCircleIcon className="h-6 w-6 text-[var(--text-secondary)]" />
+      <SlashCircleIcon className="h-6 w-6 text-(--text-secondary)" />
     ) : (
-      <XCircleIcon className="h-6 w-6 text-[var(--status-error)]" />
+      <XCircleIcon className="h-6 w-6 text-(--status-error)" />
     )
 
   const title =
@@ -72,15 +72,15 @@ export function BatchSummaryBanner({
     <section
       role="status"
       aria-live="polite"
-      className="flex shrink-0 flex-col items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-5 text-center"
+      className="flex shrink-0 flex-col items-center rounded-lg border border-(--border-subtle) bg-(--bg-surface) px-5 py-5 text-center"
     >
       <div className="mb-2.5">{icon}</div>
-      <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">{title}</h2>
+      <h2 className="text-[15px] font-semibold text-(--text-primary)">{title}</h2>
       {detailParts.length > 0 && (
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{detailParts.join(' · ')}</p>
+        <p className="mt-1 text-[13px] text-(--text-secondary)">{detailParts.join(' · ')}</p>
       )}
       {batchError && (
-        <p className="mt-2 break-words text-[12px] text-[var(--status-error)]">{batchError}</p>
+        <p className="mt-2 wrap-break-word text-[12px] text-(--status-error)">{batchError}</p>
       )}
     </section>
   )

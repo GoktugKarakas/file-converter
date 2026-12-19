@@ -16,7 +16,7 @@ export function Tooltip({
   position = 'top',
   align = 'center',
   className = 'inline-flex',
-  maxWidthClass = 'max-w-[320px]',
+  maxWidthClass = 'max-w-80',
   children
 }: TooltipProps): React.JSX.Element {
   const positionClass = position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
@@ -28,11 +28,11 @@ export function Tooltip({
       {children}
       <span
         role="tooltip"
-        className={`tooltip-bubble ${positionClass} ${alignClass} ${maxWidthClass} absolute z-50 flex w-max items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-interactive)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)] shadow-md`}
+        className={`tooltip-bubble ${positionClass} ${alignClass} ${maxWidthClass} absolute z-50 flex w-max items-center gap-2 rounded-md border border-(--border) bg-(--bg-interactive) px-2.5 py-1.5 text-[11px] font-medium text-(--text-primary) shadow-md`}
       >
         <span className="break-all">{label}</span>
         {shortcut && (
-          <kbd className="shrink-0 rounded-sm border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+          <kbd className="shrink-0 rounded-sm border border-(--border) bg-(--bg-canvas) px-1.5 py-0.5 font-mono text-[10px] text-(--text-secondary)">
             {formatShortcutDisplay(shortcut)}
           </kbd>
         )}

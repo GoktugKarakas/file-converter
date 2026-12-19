@@ -71,7 +71,7 @@ export function SettingsDrawer({
   return (
     <>
       <div
-        className={`fixed inset-0 top-9 bottom-9 z-20 bg-[var(--bg-scrim)] transition-opacity duration-200 ease-out min-[860px]:hidden ${
+        className={`fixed inset-0 top-9 bottom-9 z-20 bg-(--bg-scrim) transition-opacity duration-200 ease-out min-[860px]:hidden ${
           open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
         onClick={onClose}
@@ -81,15 +81,15 @@ export function SettingsDrawer({
       <aside
         aria-label="Settings"
         aria-hidden={!open}
-        className={`fixed top-9 right-0 bottom-9 z-30 flex w-72 flex-col overflow-hidden bg-[var(--bg-surface)] transition-[transform,width,visibility,border-color] duration-200 ease-out min-[860px]:static min-[860px]:z-auto min-[860px]:shrink-0 min-[860px]:translate-x-0 ${
+        className={`fixed top-9 right-0 bottom-9 z-30 flex w-72 flex-col overflow-hidden bg-(--bg-surface) transition-[transform,width,visibility,border-color] duration-200 ease-out min-[860px]:static min-[860px]:z-auto min-[860px]:shrink-0 min-[860px]:translate-x-0 ${
           open
-            ? 'visible translate-x-0 border-l border-[var(--border-subtle)] min-[860px]:w-80'
+            ? 'visible translate-x-0 border-l border-(--border-subtle) min-[860px]:w-80'
             : 'invisible pointer-events-none translate-x-full border-l border-transparent min-[860px]:w-0'
         }`}
       >
         <div className="flex h-full w-72 flex-col overflow-y-auto min-[860px]:w-80">
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
-            <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">Settings</h2>
+          <div className="flex items-center justify-between border-b border-(--border-subtle) px-5 py-3.5">
+            <h2 className="text-[14px] font-semibold text-(--text-primary)">Settings</h2>
             <Tooltip
               label="Close settings"
               shortcut={settings.keybinds.dismiss}
@@ -100,7 +100,7 @@ export function SettingsDrawer({
                 type="button"
                 onClick={onClose}
                 aria-label="Close settings"
-                className="btn-interactive flex h-6 w-6 items-center justify-center rounded-sm text-[var(--text-secondary)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]"
+                className="btn-interactive flex h-6 w-6 items-center justify-center rounded-sm text-(--text-secondary) hover:bg-(--bg-interactive) hover:text-(--text-primary)"
               >
                 <CloseIcon className="h-3.5 w-3.5" />
               </button>
@@ -109,7 +109,7 @@ export function SettingsDrawer({
 
           <div className="flex flex-col gap-6 p-5">
             <section className="flex flex-col gap-4">
-              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+              <h3 className="text-[11px] font-semibold tracking-wider text-(--text-secondary) uppercase">
                 Conversion
               </h3>
 
@@ -121,7 +121,7 @@ export function SettingsDrawer({
               />
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-[12px] font-medium text-[var(--text-primary)]">
+                <span className="text-[12px] font-medium text-(--text-primary)">
                   Default output directory
                 </span>
                 <Tooltip
@@ -129,49 +129,49 @@ export function SettingsDrawer({
                   position="top"
                   align="start"
                   className="block w-full"
-                  maxWidthClass="max-w-[280px]"
+                  maxWidthClass="max-w-70"
                 >
                   <button
                     type="button"
                     onClick={() => void onChooseDefaultOutputDirectory()}
-                    className="btn-interactive flex h-[38px] w-full items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 text-left text-[13px] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)]"
+                    className="btn-interactive flex h-9.5 w-full items-center justify-between gap-2 rounded-md border border-(--border) bg-(--bg-input) px-3 text-left text-[13px] text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                   >
                     <span className="min-w-0 truncate">
                       {settings.defaultOutputDirectory
                         ? formatCompactPath(settings.defaultOutputDirectory)
                         : 'Choose folder...'}
                     </span>
-                    <FolderIcon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                    <FolderIcon className="h-4 w-4 shrink-0 text-(--text-secondary)" />
                   </button>
                 </Tooltip>
               </div>
             </section>
 
-            <div className="border-t border-[var(--border-subtle)]" />
+            <div className="border-t border-(--border-subtle)" />
 
             <section className="flex flex-col gap-4">
-              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+              <h3 className="text-[11px] font-semibold tracking-wider text-(--text-secondary) uppercase">
                 Appearance
               </h3>
 
               <label className="flex flex-col gap-1.5">
-                <span className="text-[12px] font-medium text-[var(--text-primary)]">Language</span>
+                <span className="text-[12px] font-medium text-(--text-primary)">Language</span>
                 <div className="relative">
                   <select
                     value={settings.language}
                     disabled
-                    className="h-[38px] w-full appearance-none rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] pl-3 pr-8 text-[13px] text-[var(--text-primary)] opacity-80"
+                    className="h-9.5 w-full appearance-none rounded-md border border-(--border-subtle) bg-(--bg-input) pl-3 pr-8 text-[13px] text-(--text-primary) opacity-80"
                   >
                     <option value="en">English</option>
                   </select>
-                  <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+                  <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-(--text-secondary)" />
                 </div>
               </label>
 
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-[var(--text-primary)]">Zoom level</span>
-                  <span className="tabular-nums text-[var(--text-secondary)]">
+                  <span className="font-medium text-(--text-primary)">Zoom level</span>
+                  <span className="tabular-nums text-(--text-secondary)">
                     {settings.zoomPercent}%
                   </span>
                 </div>
@@ -185,7 +185,7 @@ export function SettingsDrawer({
                       type="button"
                       disabled={settings.zoomPercent <= minZoom}
                       onClick={onZoomOut}
-                      className="btn-interactive w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] disabled:cursor-not-allowed disabled:opacity-45"
+                      className="btn-interactive w-full rounded-md border border-(--border) bg-(--bg-input) py-1.5 text-[12px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       −
                     </button>
@@ -198,7 +198,7 @@ export function SettingsDrawer({
                     <button
                       type="button"
                       onClick={onResetZoom}
-                      className="btn-interactive w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]"
+                      className="btn-interactive w-full rounded-md border border-(--border) bg-(--bg-input) py-1.5 text-[12px] font-medium text-(--text-secondary) hover:border-(--border-strong) hover:bg-(--bg-interactive) hover:text-(--text-primary)"
                     >
                       Reset
                     </button>
@@ -212,7 +212,7 @@ export function SettingsDrawer({
                       type="button"
                       disabled={settings.zoomPercent >= maxZoom}
                       onClick={onZoomIn}
-                      className="btn-interactive w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] disabled:cursor-not-allowed disabled:opacity-45"
+                      className="btn-interactive w-full rounded-md border border-(--border) bg-(--bg-input) py-1.5 text-[12px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       +
                     </button>
@@ -221,7 +221,7 @@ export function SettingsDrawer({
               </div>
 
               <div className="flex flex-col gap-2">
-                <span className="text-[12px] font-medium text-[var(--text-primary)]">Theme</span>
+                <span className="text-[12px] font-medium text-(--text-primary)">Theme</span>
                 <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
                   {themeOptions.map((option) => {
                     const selected = settings.theme === option.value
@@ -234,13 +234,11 @@ export function SettingsDrawer({
                         onClick={() => onUpdateSettings({ theme: option.value })}
                         className={`btn-interactive flex flex-col items-center justify-center gap-1.5 rounded-md border py-2.5 text-[12px] font-medium ${
                           selected
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                            : 'border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]'
+                            ? 'border-(--accent) bg-(--accent-soft) text-(--text-primary)'
+                            : 'border-(--border) bg-(--bg-input) text-(--text-secondary) hover:border-(--border-strong) hover:bg-(--bg-interactive) hover:text-(--text-primary)'
                         }`}
                       >
-                        <span className={selected ? 'text-[var(--accent)]' : ''}>
-                          {option.icon}
-                        </span>
+                        <span className={selected ? 'text-(--accent)' : ''}>{option.icon}</span>
                         <span>{option.label}</span>
                       </button>
                     )
@@ -249,22 +247,22 @@ export function SettingsDrawer({
               </div>
             </section>
 
-            <div className="border-t border-[var(--border-subtle)]" />
+            <div className="border-t border-(--border-subtle)" />
 
             <section className="flex flex-col gap-3">
-              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+              <h3 className="text-[11px] font-semibold tracking-wider text-(--text-secondary) uppercase">
                 Shortcuts
               </h3>
               <button
                 type="button"
                 onClick={onOpenKeybinds}
-                className="btn-interactive flex h-[38px] w-full items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)]"
+                className="btn-interactive flex h-9.5 w-full items-center justify-between gap-2 rounded-md border border-(--border) bg-(--bg-input) px-3 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
               >
                 <span className="flex items-center gap-2">
-                  <KeyboardIcon className="h-4 w-4 text-[var(--text-secondary)]" />
+                  <KeyboardIcon className="h-4 w-4 text-(--text-secondary)" />
                   <span>Customize keybinds</span>
                 </span>
-                <kbd className="rounded-sm border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                <kbd className="rounded-sm border border-(--border) bg-(--bg-canvas) px-1.5 py-0.5 font-mono text-[10px] text-(--text-secondary)">
                   {formatShortcutDisplay(settings.keybinds.openKeybinds)}
                 </kbd>
               </button>

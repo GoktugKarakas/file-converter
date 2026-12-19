@@ -21,23 +21,23 @@ export function OutputDirectoryRow({
 
   return (
     <div className="flex shrink-0 items-center justify-between gap-3 py-0.5 text-[12px]">
-      <div className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
-        <FolderIcon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+      <div className="flex min-w-0 items-center gap-2 text-(--text-secondary)">
+        <FolderIcon className="h-4 w-4 shrink-0 text-(--text-secondary)" />
         {outputDirectory ? (
           <Tooltip
             label={outputDirectory}
             position="top"
             align="start"
             className="min-w-0"
-            maxWidthClass="max-w-[380px]"
+            maxWidthClass="max-w-95"
           >
             <span className="block truncate">
-              Output: <span className="text-[var(--text-primary)]">{displayPath}</span>
+              Output: <span className="text-(--text-primary)">{displayPath}</span>
             </span>
           </Tooltip>
         ) : (
           <span className="truncate">
-            Output: <span className="text-[var(--text-primary)]">{displayPath}</span>
+            Output: <span className="text-(--text-primary)">{displayPath}</span>
           </span>
         )}
       </div>
@@ -48,7 +48,7 @@ export function OutputDirectoryRow({
             <button
               type="button"
               onClick={onOpenDirectory}
-              className="btn-interactive rounded-sm px-1.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="btn-interactive rounded-sm px-1.5 py-0.5 text-[12px] font-medium text-(--text-secondary) hover:text-(--text-primary)"
             >
               Open
             </button>
@@ -58,7 +58,7 @@ export function OutputDirectoryRow({
           type="button"
           disabled={disabled}
           onClick={onChangeDirectory}
-          className="btn-interactive rounded-sm px-1.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-interactive rounded-sm px-1.5 py-0.5 text-[12px] font-medium text-(--text-secondary) hover:text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-50"
         >
           Change
         </button>

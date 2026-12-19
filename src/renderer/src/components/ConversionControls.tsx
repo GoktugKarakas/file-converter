@@ -29,18 +29,16 @@ export function ConversionControls({
       </div>
 
       <div className="flex shrink-0 flex-col gap-1.5 sm:w-40">
-        <span className="text-[12px] font-medium text-[var(--text-secondary)]">Output format</span>
+        <span className="text-[12px] font-medium text-(--text-secondary)">Output format</span>
         <div
           aria-label={`Auto-detected input to ${targetFormat.toUpperCase()}`}
-          className="flex h-[38px] items-center justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[13px]"
+          className="flex h-9.5 items-center justify-between rounded-md border border-(--border-subtle) bg-(--bg-surface) px-3 text-[13px]"
         >
-          <span className="text-[var(--text-secondary)]">Auto</span>
-          <span className="text-[var(--text-muted)]" aria-hidden="true">
+          <span className="text-(--text-secondary)">Auto</span>
+          <span className="text-(--text-muted)" aria-hidden="true">
             →
           </span>
-          <span className="font-semibold text-[var(--text-primary)]">
-            {targetFormat.toUpperCase()}
-          </span>
+          <span className="font-semibold text-(--text-primary)">{targetFormat.toUpperCase()}</span>
         </div>
       </div>
     </div>

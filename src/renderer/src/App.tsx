@@ -151,12 +151,12 @@ export default function App(): React.JSX.Element {
   const { keybinds } = settings
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="flex h-screen flex-col overflow-hidden bg-(--bg-canvas) text-(--text-primary)">
       <TitleBar />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-5 sm:px-8">
-          <div className="mx-auto flex h-full min-h-0 w-full max-w-[640px] flex-col gap-4">
+          <div className="mx-auto flex h-full min-h-0 w-full max-w-160 flex-col gap-4">
             {isIdleOrReady && (
               <div className="flex shrink-0 flex-col gap-4">
                 <DropZone
@@ -211,14 +211,14 @@ export default function App(): React.JSX.Element {
             {batch.notice && (
               <div
                 role="status"
-                className="flex shrink-0 items-start justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-[12px] text-[var(--text-secondary)]"
+                className="flex shrink-0 items-start justify-between gap-2 rounded-md border border-(--border) bg-(--bg-surface) px-3 py-2 text-[12px] text-(--text-secondary)"
               >
-                <span className="min-w-0 break-words">{batch.notice}</span>
+                <span className="min-w-0 wrap-break-word">{batch.notice}</span>
                 <button
                   type="button"
                   onClick={batch.dismissNotice}
                   aria-label="Dismiss notice"
-                  className="btn-interactive shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  className="btn-interactive shrink-0 text-(--text-secondary) hover:text-(--text-primary)"
                 >
                   <CloseIcon className="h-3.5 w-3.5" />
                 </button>
@@ -264,7 +264,7 @@ export default function App(): React.JSX.Element {
                     type="button"
                     disabled={!canConvert}
                     onClick={() => void batch.startConversion()}
-                    className="btn-interactive w-full rounded-md bg-[var(--accent)] px-4 py-2.5 text-[13px] font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bg-interactive)] disabled:text-[var(--text-secondary)]"
+                    className="btn-interactive w-full rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:bg-(--bg-interactive) disabled:text-(--text-secondary)"
                   >
                     {convertButtonLabel}
                   </button>
@@ -278,7 +278,7 @@ export default function App(): React.JSX.Element {
                   type="button"
                   disabled={batch.isCancelling}
                   onClick={() => void batch.cancelConversion()}
-                  className="btn-interactive w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="btn-interactive w-full rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {batch.isCancelling ? 'Cancelling...' : 'Cancel conversion'}
                 </button>
@@ -290,7 +290,7 @@ export default function App(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={batch.clearQueue}
-                  className="btn-interactive rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)]"
+                  className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                 >
                   Convert more
                 </button>
@@ -304,7 +304,7 @@ export default function App(): React.JSX.Element {
                     type="button"
                     disabled={!batch.outputDirectory}
                     onClick={() => void batch.openOutputFolder()}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2.5 text-[13px] font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-55"
+                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <FolderOpenIcon className="h-4 w-4" />
                     Open output folder
@@ -325,7 +325,7 @@ export default function App(): React.JSX.Element {
                     type="button"
                     disabled={batch.retryableCount === 0 || !batch.hasAvailableEngine}
                     onClick={() => void batch.retryFailed()}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] disabled:cursor-not-allowed disabled:opacity-55"
+                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <RefreshIcon className="h-4 w-4" />
                     Retry failed
@@ -341,7 +341,7 @@ export default function App(): React.JSX.Element {
                     type="button"
                     disabled={!batch.outputDirectory}
                     onClick={() => void batch.openOutputFolder()}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2.5 text-[13px] font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-55"
+                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <FolderOpenIcon className="h-4 w-4" />
                     Open output folder
@@ -355,7 +355,7 @@ export default function App(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={batch.clearQueue}
-                  className="btn-interactive rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)]"
+                  className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                 >
                   Clear
                 </button>
@@ -369,7 +369,7 @@ export default function App(): React.JSX.Element {
                     type="button"
                     disabled={batch.retryableCount === 0 || !batch.hasAvailableEngine}
                     onClick={() => void batch.retryFailed()}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2.5 text-[13px] font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-55"
+                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <RefreshIcon className="h-4 w-4" />
                     Retry failed

@@ -26,16 +26,16 @@ export function ConversionProgressCard({
   return (
     <section
       aria-live="polite"
-      className="flex shrink-0 flex-col items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-6"
+      className="flex shrink-0 flex-col items-center rounded-lg border border-(--border-subtle) bg-(--bg-surface) px-5 py-6"
     >
-      <SpinnerIcon className="mb-3 h-7 w-7 text-[var(--accent)]" />
-      <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">{heading}</h2>
+      <SpinnerIcon className="mb-3 h-7 w-7 text-(--accent)" />
+      <h2 className="text-[14px] font-semibold text-(--text-primary)">{heading}</h2>
 
       <div className="mt-4 flex w-full items-center justify-between text-[12px]">
-        <span className="text-[var(--text-secondary)]">
+        <span className="text-(--text-secondary)">
           {clampedCompleted} of {total} file{total === 1 ? '' : 's'} completed
         </span>
-        <span className="font-medium tabular-nums text-[var(--text-primary)]">{percent}%</span>
+        <span className="font-medium tabular-nums text-(--text-primary)">{percent}%</span>
       </div>
 
       <div
@@ -43,10 +43,10 @@ export function ConversionProgressCard({
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={clampedCompleted}
-        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-interactive)]"
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-interactive)"
       >
         <div
-          className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200 ease-out"
+          className="h-full rounded-full bg-(--accent) transition-[width] duration-200 ease-out"
           style={{ width: `${percent}%` }}
         />
       </div>

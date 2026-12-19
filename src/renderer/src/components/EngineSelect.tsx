@@ -111,7 +111,7 @@ export function EngineSelect({
 
   return (
     <div ref={containerRef} className="relative flex flex-col gap-1.5">
-      <span id={labelId} className="text-[12px] font-medium text-[var(--text-secondary)]">
+      <span id={labelId} className="text-[12px] font-medium text-(--text-secondary)">
         {label}
       </span>
 
@@ -124,15 +124,15 @@ export function EngineSelect({
         aria-controls={open ? listboxId : undefined}
         onClick={() => setOpen((previous) => !previous)}
         onKeyDown={handleTriggerKeyDown}
-        className={`btn-interactive flex h-[38px] w-full items-center justify-between rounded-md border bg-[var(--bg-input)] px-3 text-[13px] font-medium text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-55 ${
+        className={`btn-interactive flex h-9.5 w-full items-center justify-between rounded-md border bg-(--bg-input) px-3 text-[13px] font-medium text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-55 ${
           open
-            ? 'border-[var(--accent)]'
-            : 'border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)]'
+            ? 'border-(--accent)'
+            : 'border-(--border) hover:border-(--border-strong) hover:bg-(--bg-interactive)'
         }`}
       >
         <span className="truncate">{formatEngineLabel(value)}</span>
         <ChevronDownIcon
-          className={`h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform duration-150 ${
+          className={`h-4 w-4 shrink-0 text-(--text-secondary) transition-transform duration-150 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -143,7 +143,7 @@ export function EngineSelect({
           id={listboxId}
           role="listbox"
           aria-labelledby={labelId}
-          className="absolute top-full right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-1 shadow-xl"
+          className="absolute top-full right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-lg border border-(--border) bg-(--bg-surface) p-1 shadow-xl"
         >
           {options.map((option) => {
             const selected = option.value === value
@@ -155,10 +155,10 @@ export function EngineSelect({
                 aria-selected={selected}
                 onClick={() => handleSelect(option.value)}
                 className={`flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2.5 transition-colors duration-100 ${
-                  selected ? 'bg-[var(--bg-interactive)]' : 'hover:bg-[var(--bg-surface-hover)]'
+                  selected ? 'bg-(--bg-interactive)' : 'hover:bg-(--bg-surface-hover)'
                 } ${unavailable ? 'opacity-75' : ''}`}
               >
-                <span className="mt-0.5 shrink-0 text-[var(--text-secondary)]">
+                <span className="mt-0.5 shrink-0 text-(--text-secondary)">
                   {option.value === 'auto' ? (
                     <SparkleIcon className="h-4 w-4" />
                   ) : (
@@ -167,25 +167,19 @@ export function EngineSelect({
                 </span>
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-[var(--text-primary)]">
-                    {option.title}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                    {option.description}
-                  </p>
+                  <p className="text-[13px] font-semibold text-(--text-primary)">{option.title}</p>
+                  <p className="mt-0.5 text-[11px] text-(--text-secondary)">{option.description}</p>
                 </div>
 
                 <div className="mt-0.5 shrink-0">
                   {selected ? (
-                    <CheckIcon className="h-4 w-4 text-[var(--accent)]" />
+                    <CheckIcon className="h-4 w-4 text-(--accent)" />
                   ) : option.available === true ? (
-                    <span className="text-[11px] font-medium text-[var(--status-success)]">
+                    <span className="text-[11px] font-medium text-(--status-success)">
                       Available
                     </span>
                   ) : option.available === false ? (
-                    <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                      Unavailable
-                    </span>
+                    <span className="text-[11px] font-medium text-(--text-muted)">Unavailable</span>
                   ) : null}
                 </div>
               </li>

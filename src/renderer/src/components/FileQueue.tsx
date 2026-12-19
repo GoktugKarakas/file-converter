@@ -38,19 +38,19 @@ function renderFormatBadge(extension: string): React.JSX.Element {
   switch (extension.toLowerCase()) {
     case 'pptx':
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--bg-interactive)] text-[var(--format-pptx)]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-(--bg-interactive) text-(--format-pptx)">
           <SlidesIcon className="h-4 w-4" />
         </span>
       )
     case 'xlsx':
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--bg-interactive)] text-[var(--format-xlsx)]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-(--bg-interactive) text-(--format-xlsx)">
           <SheetIcon className="h-4 w-4" />
         </span>
       )
     default:
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--bg-interactive)] text-[var(--format-docx)]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-(--bg-interactive) text-(--format-docx)">
           <DocIcon className="h-4 w-4" />
         </span>
       )
@@ -60,30 +60,30 @@ function renderFormatBadge(extension: string): React.JSX.Element {
 function renderStatusIcon(status: QueueItem['status']): React.JSX.Element {
   switch (status) {
     case 'completed':
-      return <AnimatedCheckCircleIcon className="h-4 w-4 shrink-0 text-[var(--status-success)]" />
+      return <AnimatedCheckCircleIcon className="h-4 w-4 shrink-0 text-(--status-success)" />
     case 'converting':
-      return <SpinnerIcon className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+      return <SpinnerIcon className="h-4 w-4 shrink-0 text-(--accent)" />
     case 'failed':
-      return <XCircleIcon className="h-4 w-4 shrink-0 text-[var(--status-error)]" />
+      return <XCircleIcon className="h-4 w-4 shrink-0 text-(--status-error)" />
     case 'cancelled':
-      return <SlashCircleIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+      return <SlashCircleIcon className="h-4 w-4 shrink-0 text-(--text-muted)" />
     default:
-      return <ClockIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+      return <ClockIcon className="h-4 w-4 shrink-0 text-(--text-muted)" />
   }
 }
 
 function renderStatusLabel(status: QueueItem['status']): React.JSX.Element {
   switch (status) {
     case 'completed':
-      return <span className="text-[12px] font-medium text-[var(--status-success)]">Converted</span>
+      return <span className="text-[12px] font-medium text-(--status-success)">Converted</span>
     case 'converting':
-      return <span className="text-[12px] font-medium text-[var(--accent)]">Converting</span>
+      return <span className="text-[12px] font-medium text-(--accent)">Converting</span>
     case 'failed':
-      return <span className="text-[12px] font-medium text-[var(--status-error)]">Failed</span>
+      return <span className="text-[12px] font-medium text-(--status-error)">Failed</span>
     case 'cancelled':
-      return <span className="text-[12px] font-medium text-[var(--text-muted)]">Cancelled</span>
+      return <span className="text-[12px] font-medium text-(--text-muted)">Cancelled</span>
     default:
-      return <span className="text-[12px] text-[var(--text-muted)]">Pending</span>
+      return <span className="text-[12px] text-(--text-muted)">Pending</span>
   }
 }
 
@@ -112,10 +112,10 @@ export function FileQueue({
     return (
       <section className="flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">Conversion queue</h2>
-          <span className="text-[12px] text-[var(--text-muted)]">0 files</span>
+          <h2 className="text-[13px] font-semibold text-(--text-primary)">Conversion queue</h2>
+          <span className="text-[12px] text-(--text-muted)">0 files</span>
         </div>
-        <div className="flex min-h-[120px] flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-8 text-[13px] text-[var(--text-muted)]">
+        <div className="flex min-h-30 flex-1 items-center justify-center rounded-lg border border-(--border-subtle) bg-(--bg-surface) px-4 py-8 text-[13px] text-(--text-muted)">
           No files selected
         </div>
       </section>
@@ -126,8 +126,8 @@ export function FileQueue({
     <section className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-2.5">
-          <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">Conversion queue</h2>
-          <span className="truncate text-[12px] tabular-nums text-[var(--text-secondary)]">
+          <h2 className="text-[13px] font-semibold text-(--text-primary)">Conversion queue</h2>
+          <span className="truncate text-[12px] tabular-nums text-(--text-secondary)">
             {items.length} file{items.length === 1 ? '' : 's'} · {formatFileSize(totalSizeBytes)}
           </span>
         </div>
@@ -136,7 +136,7 @@ export function FileQueue({
           <button
             type="button"
             onClick={onClearQueue}
-            className="btn-interactive shrink-0 rounded-sm px-1.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="btn-interactive shrink-0 rounded-sm px-1.5 py-0.5 text-[12px] font-medium text-(--text-secondary) hover:text-(--text-primary)"
           >
             Clear all
           </button>
@@ -148,7 +148,7 @@ export function FileQueue({
         tabIndex={canSelect ? 0 : -1}
         role="list"
         aria-label="Conversion queue"
-        className="min-h-[120px] flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+        className="min-h-30 flex-1 divide-y divide-(--border-subtle) overflow-y-auto rounded-lg border border-(--border-subtle) bg-(--bg-surface)"
       >
         {items.map((item) => {
           const isDuplicate = duplicateIds.has(item.id)
@@ -163,7 +163,7 @@ export function FileQueue({
               aria-selected={canSelect ? isSelected : undefined}
               onClick={canSelect ? () => onToggleSelect(item.id) : undefined}
               className={`queue-item-row ${isExiting ? 'queue-item-exiting' : 'queue-item-enter'} ${
-                isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-surface-hover)]'
+                isSelected ? 'bg-(--accent-soft)' : 'hover:bg-(--bg-surface-hover)'
               } ${canSelect ? 'cursor-pointer' : ''}`}
             >
               <div className="flex items-center gap-3 px-3.5 py-2.5">
@@ -172,17 +172,17 @@ export function FileQueue({
                 <div className="min-w-0 flex-1">
                   <p
                     title={item.path}
-                    className="truncate text-[13px] font-medium text-[var(--text-primary)]"
+                    className="truncate text-[13px] font-medium text-(--text-primary)"
                   >
                     {item.name}
                   </p>
 
                   {!showStatuses && (
-                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-(--text-secondary)">
                       {item.extension && <span>{item.extension.toUpperCase()}</span>}
                       <span>· {formatFileSize(item.sizeBytes)}</span>
                       {isDuplicate && (
-                        <span className="font-medium text-[var(--status-warning)]">
+                        <span className="font-medium text-(--status-warning)">
                           · Duplicate output name
                         </span>
                       )}
@@ -191,11 +191,11 @@ export function FileQueue({
                 </div>
 
                 {!showStatuses && (
-                  <div className="hidden shrink-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)] sm:flex">
-                    <span className="text-[var(--text-muted)]" aria-hidden="true">
+                  <div className="hidden shrink-0 items-center gap-1.5 text-[12px] text-(--text-secondary) sm:flex">
+                    <span className="text-(--text-muted)" aria-hidden="true">
                       →
                     </span>
-                    <span className="font-medium text-[var(--text-primary)]">
+                    <span className="font-medium text-(--text-primary)">
                       {targetFormat.toUpperCase()}
                     </span>
                   </div>
@@ -212,7 +212,7 @@ export function FileQueue({
                           onRemoveItem(item.id)
                         }}
                         aria-label={`Remove ${item.name}`}
-                        className="btn-interactive flex h-6 w-6 items-center justify-center rounded-sm text-[var(--text-muted)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]"
+                        className="btn-interactive flex h-6 w-6 items-center justify-center rounded-sm text-(--text-muted) hover:bg-(--bg-interactive) hover:text-(--text-primary)"
                       >
                         <CloseIcon className="h-3.5 w-3.5" />
                       </button>
@@ -222,7 +222,7 @@ export function FileQueue({
               </div>
 
               {hasFailureBar && (
-                <div className="border-t border-[var(--border-subtle)] bg-[var(--status-error-soft)] px-3.5 py-2 text-[12px] break-words text-[var(--status-error)]">
+                <div className="border-t border-(--border-subtle) bg-(--status-error-soft) px-3.5 py-2 text-[12px] wrap-break-word text-(--status-error)">
                   {item.error}
                 </div>
               )}
@@ -237,14 +237,14 @@ export function FileQueue({
             <button
               type="button"
               onClick={onAddMoreFiles}
-              className="btn-interactive inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="btn-interactive inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 font-medium text-(--text-secondary) hover:text-(--text-primary)"
             >
               <PlusIcon className="h-3.5 w-3.5" />
               Add more files
             </button>
           </Tooltip>
 
-          <span className="tabular-nums text-[var(--text-secondary)]">
+          <span className="tabular-nums text-(--text-secondary)">
             {selectedIds.size > 0
               ? `${selectedIds.size} selected · Press ${deleteShortcut} to remove`
               : `${items.length} file${items.length === 1 ? '' : 's'} ready`}

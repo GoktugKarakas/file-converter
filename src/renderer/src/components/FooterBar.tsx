@@ -67,8 +67,8 @@ export function FooterBar({
   })
 
   return (
-    <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-titlebar)] px-3.5 text-[12px]">
-      <div className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
+    <footer className="flex h-9 shrink-0 items-center justify-between border-t border-(--border-subtle) bg-(--bg-titlebar) px-3.5 text-[12px]">
+      <div className="flex min-w-0 items-center gap-2 text-(--text-secondary)">
         <span
           className="h-2 w-2 shrink-0 rounded-full"
           style={{ backgroundColor: getToneColor(status.tone) }}
@@ -77,7 +77,7 @@ export function FooterBar({
         <span className="truncate">{status.label}</span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 text-[var(--text-secondary)]">
+      <div className="flex shrink-0 items-center gap-2 text-(--text-secondary)">
         {version && <span className="tabular-nums">v{version}</span>}
         <Tooltip
           label="Keyboard shortcuts"
@@ -92,8 +92,8 @@ export function FooterBar({
             aria-expanded={keybindsOpen}
             className={`btn-interactive flex h-6 w-6 items-center justify-center rounded-sm ${
               keybindsOpen
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]'
+                ? 'bg-(--accent-soft) text-(--accent)'
+                : 'text-(--text-secondary) hover:bg-(--bg-interactive) hover:text-(--text-primary)'
             }`}
           >
             <KeyboardIcon className="h-3.5 w-3.5" />
@@ -107,8 +107,8 @@ export function FooterBar({
             aria-expanded={settingsOpen}
             className={`btn-interactive flex h-6 w-6 items-center justify-center rounded-sm ${
               settingsOpen
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]'
+                ? 'bg-(--accent-soft) text-(--accent)'
+                : 'text-(--text-secondary) hover:bg-(--bg-interactive) hover:text-(--text-primary)'
             }`}
           >
             <SettingsIcon className="h-3.5 w-3.5" />
