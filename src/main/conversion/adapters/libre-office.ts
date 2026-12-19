@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { ConversionEngine } from '../types'
 import { findLibreOfficeExecutable } from '../utils/libre-officeDiscovery'
 import { validateConversionRequest } from '../utils/fileValidation'
-import { runProcess } from '../utils/processRunner'
+import { runProcess, type ProcessResult } from '../utils/processRunner'
 import { publishOutput } from '../utils/outputPublishing'
 import type { Logger } from '../../../shared/logger'
 
@@ -23,21 +23,72 @@ const conversionTargets = {
   xlsx: ['pdf']
 } as const satisfies Partial<Record<SupportedFormat, readonly SupportedFormat[]>>
 
+export interface LibreOfficeEngineDependencies {
+  findExecutable?: () => Promise<string | null>
+  executeProcess?: typeof runProcess
+  removeWorkspace?: (workspace: string) => Promise<void>
+}
+
+function formatProcessOutput(result: ProcessResult, maxLength = 500): string {
+  const detail = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join('\n')
+  if (detail.length <= maxLength) {
+    return detail
+  }
+  return `${detail.slice(0, maxLength)}...`
+}
+
 export class LibreOfficeEngine implements ConversionEngine {
   readonly id = 'libre-office'
 
   private executablePath: string | null = null
+  private discoveryPromise: Promise<string | null> | null = null
+  private readonly findExecutable: () => Promise<string | null>
+  private readonly executeProcess: typeof runProcess
+  private readonly removeWorkspace: (workspace: string) => Promise<void>
 
-  constructor(private readonly logger: Logger) {}
+  constructor(
+    private readonly logger: Logger,
+    dependencies: LibreOfficeEngineDependencies = {}
+  ) {
+    this.findExecutable = dependencies.findExecutable ?? findLibreOfficeExecutable
+    this.executeProcess = dependencies.executeProcess ?? runProcess
+    this.removeWorkspace =
+      dependencies.removeWorkspace ??
+      ((workspace) =>
+        rm(workspace, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 100
+        }))
+  }
+
+  private discoverExecutable(): Promise<string | null> {
+    if (this.executablePath !== null) {
+      return Promise.resolve(this.executablePath)
+    }
+
+    if (!this.discoveryPromise) {
+      this.discoveryPromise = this.findExecutable()
+        .then((executable) => {
+          this.executablePath = executable
+          return executable
+        })
+        .finally(() => {
+          this.discoveryPromise = null
+        })
+    }
+
+    return this.discoveryPromise
+  }
 
   private async getExecutablePath(): Promise<string> {
-    const executable = this.executablePath ?? (await findLibreOfficeExecutable())
+    const executable = await this.discoverExecutable()
     if (!executable) {
       throw new Error(
         'LibreOffice executable not found. Please ensure LibreOffice is installed and accessible in your system PATH.'
       )
     }
-    this.executablePath = executable
     return executable
   }
 
@@ -55,9 +106,7 @@ export class LibreOfficeEngine implements ConversionEngine {
   }
 
   async isAvailable(): Promise<boolean> {
-    this.executablePath = await findLibreOfficeExecutable()
-
-    return this.executablePath !== null
+    return (await this.discoverExecutable()) !== null
   }
 
   supports(source: string, target: SupportedFormat): boolean {
@@ -81,12 +130,40 @@ export class LibreOfficeEngine implements ConversionEngine {
       const tempOutputPath = path.join(workspace, path.basename(outputPath))
       const args = this.buildArguments(request, workspace)
 
-      await runProcess(executable, args, {
-        timeoutMs: 120_000
-      })
+      let processResult: ProcessResult
+      try {
+        processResult = await this.executeProcess(executable, args, {
+          timeoutMs: 120_000
+        })
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          this.executablePath = null
+        }
+        throw err
+      }
       this.logger.debug('conversion.process.completed', { engine: this.id })
 
-      await publishOutput(tempOutputPath, outputPath)
+      try {
+        await publishOutput(tempOutputPath, outputPath)
+      } catch (err) {
+        const diagnostic = formatProcessOutput(processResult)
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          const message = diagnostic
+            ? `LibreOffice exited without producing an output file: ${diagnostic}`
+            : 'LibreOffice exited without producing an output file.'
+          throw new Error(message, { cause: err })
+        }
+        if (
+          diagnostic &&
+          err instanceof Error &&
+          err.message === 'Conversion produced an invalid output file.'
+        ) {
+          throw new Error(`Conversion produced an invalid output file: ${diagnostic}`, {
+            cause: err
+          })
+        }
+        throw err
+      }
       this.logger.info('conversion.completed', { engine: this.id, outputPath })
 
       return {
@@ -95,10 +172,15 @@ export class LibreOfficeEngine implements ConversionEngine {
         engine: this.id
       }
     } finally {
-      await rm(workspace, {
-        recursive: true,
-        force: true
-      })
+      try {
+        await this.removeWorkspace(workspace)
+      } catch (cleanupError) {
+        this.logger.warn('conversion.cleanup_failed', {
+          engine: this.id,
+          workspace,
+          error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+        })
+      }
     }
   }
 }
