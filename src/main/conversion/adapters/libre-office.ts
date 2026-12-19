@@ -23,21 +23,53 @@ const conversionTargets = {
   xlsx: ['pdf']
 } as const satisfies Partial<Record<SupportedFormat, readonly SupportedFormat[]>>
 
+export interface LibreOfficeEngineDependencies {
+  findExecutable?: () => Promise<string | null>
+  executeProcess?: typeof runProcess
+}
+
 export class LibreOfficeEngine implements ConversionEngine {
   readonly id = 'libre-office'
 
   private executablePath: string | null = null
+  private discoveryPromise: Promise<string | null> | null = null
+  private readonly findExecutable: () => Promise<string | null>
+  private readonly executeProcess: typeof runProcess
 
-  constructor(private readonly logger: Logger) {}
+  constructor(
+    private readonly logger: Logger,
+    dependencies: LibreOfficeEngineDependencies = {}
+  ) {
+    this.findExecutable = dependencies.findExecutable ?? findLibreOfficeExecutable
+    this.executeProcess = dependencies.executeProcess ?? runProcess
+  }
+
+  private discoverExecutable(): Promise<string | null> {
+    if (this.executablePath !== null) {
+      return Promise.resolve(this.executablePath)
+    }
+
+    if (!this.discoveryPromise) {
+      this.discoveryPromise = this.findExecutable()
+        .then((executable) => {
+          this.executablePath = executable
+          return executable
+        })
+        .finally(() => {
+          this.discoveryPromise = null
+        })
+    }
+
+    return this.discoveryPromise
+  }
 
   private async getExecutablePath(): Promise<string> {
-    const executable = this.executablePath ?? (await findLibreOfficeExecutable())
+    const executable = await this.discoverExecutable()
     if (!executable) {
       throw new Error(
         'LibreOffice executable not found. Please ensure LibreOffice is installed and accessible in your system PATH.'
       )
     }
-    this.executablePath = executable
     return executable
   }
 
@@ -55,9 +87,7 @@ export class LibreOfficeEngine implements ConversionEngine {
   }
 
   async isAvailable(): Promise<boolean> {
-    this.executablePath = await findLibreOfficeExecutable()
-
-    return this.executablePath !== null
+    return (await this.discoverExecutable()) !== null
   }
 
   supports(source: string, target: SupportedFormat): boolean {
@@ -81,9 +111,16 @@ export class LibreOfficeEngine implements ConversionEngine {
       const tempOutputPath = path.join(workspace, path.basename(outputPath))
       const args = this.buildArguments(request, workspace)
 
-      await runProcess(executable, args, {
-        timeoutMs: 120_000
-      })
+      try {
+        await this.executeProcess(executable, args, {
+          timeoutMs: 120_000
+        })
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          this.executablePath = null
+        }
+        throw err
+      }
       this.logger.debug('conversion.process.completed', { engine: this.id })
 
       await publishOutput(tempOutputPath, outputPath)
