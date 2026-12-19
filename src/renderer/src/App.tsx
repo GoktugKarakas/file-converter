@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import type { EnginePreference } from '../../shared/conversion'
 import { BatchSummaryBanner } from './components/BatchSummaryBanner'
 import { ConversionControls } from './components/ConversionControls'
 import { ConversionProgressCard } from './components/ConversionProgressCard'
@@ -7,6 +8,7 @@ import { DropZone } from './components/DropZone'
 import { FileQueue } from './components/FileQueue'
 import { FooterBar } from './components/FooterBar'
 import { CloseIcon, FolderOpenIcon, RefreshIcon } from './components/Icons'
+import { KeybindsModal } from './components/KeybindsModal'
 import { OutputDirectoryRow } from './components/OutputDirectoryRow'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { TitleBar } from './components/TitleBar'
@@ -14,14 +16,19 @@ import { Tooltip } from './components/Tooltip'
 import { useAppSettings } from './hooks/useAppSettings'
 import { useConversionBatch } from './hooks/useConversionBatch'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
+import { formatShortcutDisplay } from './utils/keybinds'
 
 export default function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [keybindsOpen, setKeybindsOpen] = useState(false)
+  const [isRecordingKeybind, setIsRecordingKeybind] = useState(false)
   const queueContainerRef = useRef<HTMLDivElement | null>(null)
 
   const {
     settings,
     updateSettings,
+    updateKeybind,
+    resetKeybinds,
     zoomIn,
     zoomOut,
     resetZoom,
@@ -30,10 +37,26 @@ export default function App(): React.JSX.Element {
     chooseDefaultOutputDirectory
   } = useAppSettings()
 
+  const handleEnginePreferenceChange = useCallback(
+    (preferredEngine: EnginePreference): void => {
+      updateSettings({ preferredEngine })
+    },
+    [updateSettings]
+  )
+
+  const handleOutputDirectoryChange = useCallback(
+    (defaultOutputDirectory: string): void => {
+      updateSettings({ defaultOutputDirectory })
+    },
+    [updateSettings]
+  )
+
   const batch = useConversionBatch({
-    preferredEngine: settings.preferredEngine,
-    defaultOutputDirectory: settings.defaultOutputDirectory,
-    engineStatuses
+    enginePreference: settings.preferredEngine,
+    outputDirectory: settings.defaultOutputDirectory,
+    engineStatuses,
+    onEnginePreferenceChange: handleEnginePreferenceChange,
+    onOutputDirectoryChange: handleOutputDirectoryChange
   })
 
   useEffect(() => {
@@ -80,17 +103,21 @@ export default function App(): React.JSX.Element {
   }, [batch, canConvert, isFinishedWithIssues])
 
   const handleEscape = useCallback((): void => {
-    if (settingsOpen) {
+    if (keybindsOpen) {
+      setKeybindsOpen(false)
+    } else if (settingsOpen) {
       setSettingsOpen(false)
     } else if (batch.notice) {
       batch.dismissNotice()
     } else if (batch.selectedIds.size > 0) {
       batch.clearSelection()
     }
-  }, [batch, settingsOpen])
+  }, [batch, keybindsOpen, settingsOpen])
 
   const shortcutHandlers = useMemo(
     () => ({
+      keybinds: settings.keybinds,
+      disabled: isRecordingKeybind,
       queueContainerRef,
       hasQueueSelection: batch.selectedIds.size > 0,
       onAddFiles: () => void batch.addFilesFromPicker(),
@@ -99,6 +126,7 @@ export default function App(): React.JSX.Element {
       },
       onPrimaryAction: handlePrimaryAction,
       onToggleSettings: () => setSettingsOpen((prev) => !prev),
+      onOpenKeybinds: () => setKeybindsOpen((prev) => !prev),
       onSelectAllQueue: batch.selectAllItems,
       onDeleteSelected: batch.removeSelectedItems,
       onEscape: handleEscape,
@@ -106,10 +134,21 @@ export default function App(): React.JSX.Element {
       onZoomOut: zoomOut,
       onResetZoom: resetZoom
     }),
-    [batch, handleEscape, handlePrimaryAction, resetZoom, zoomIn, zoomOut]
+    [
+      batch,
+      handleEscape,
+      handlePrimaryAction,
+      isRecordingKeybind,
+      resetZoom,
+      settings.keybinds,
+      zoomIn,
+      zoomOut
+    ]
   )
 
   useKeyboardShortcuts(shortcutHandlers)
+
+  const { keybinds } = settings
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -124,6 +163,7 @@ export default function App(): React.JSX.Element {
                   disabled={isConverting}
                   compact={batch.items.length > 0}
                   feedback={batch.dropFeedback}
+                  addFilesShortcut={keybinds.addFiles}
                   onSelectFiles={() => void batch.addFilesFromPicker()}
                   onDropFiles={(files) => void batch.addFilesFromDrop(files)}
                 />
@@ -193,6 +233,8 @@ export default function App(): React.JSX.Element {
               duplicateIds={batch.duplicateIds}
               selectedIds={batch.selectedIds}
               removingIds={batch.removingIds}
+              addFilesShortcut={keybinds.addFiles}
+              deleteShortcut={formatShortcutDisplay(keybinds.deleteSelected)}
               containerRef={queueContainerRef}
               onToggleSelect={batch.toggleSelectItem}
               onRemoveItem={batch.removeItem}
@@ -204,6 +246,7 @@ export default function App(): React.JSX.Element {
               <OutputDirectoryRow
                 outputDirectory={batch.outputDirectory}
                 disabled={isConverting}
+                openShortcut={keybinds.openOutputDirectory}
                 onChangeDirectory={() => void batch.chooseOutputDirectory()}
                 onOpenDirectory={() => void batch.openOutputFolder()}
               />
@@ -213,7 +256,7 @@ export default function App(): React.JSX.Element {
               <div className="shrink-0">
                 <Tooltip
                   label="Start conversion"
-                  shortcut="Ctrl+Enter"
+                  shortcut={keybinds.startConversion}
                   position="top"
                   className="block w-full"
                 >
@@ -253,7 +296,7 @@ export default function App(): React.JSX.Element {
                 </button>
                 <Tooltip
                   label="Open output folder"
-                  shortcut="Ctrl+Shift+O"
+                  shortcut={keybinds.openOutputDirectory}
                   position="top"
                   className="block w-full"
                 >
@@ -274,7 +317,7 @@ export default function App(): React.JSX.Element {
               <div className="grid shrink-0 grid-cols-2 gap-3">
                 <Tooltip
                   label="Retry failed items"
-                  shortcut="Ctrl+Enter"
+                  shortcut={keybinds.startConversion}
                   position="top"
                   className="block w-full"
                 >
@@ -290,7 +333,7 @@ export default function App(): React.JSX.Element {
                 </Tooltip>
                 <Tooltip
                   label="Open output folder"
-                  shortcut="Ctrl+Shift+O"
+                  shortcut={keybinds.openOutputDirectory}
                   position="top"
                   className="block w-full"
                 >
@@ -318,7 +361,7 @@ export default function App(): React.JSX.Element {
                 </button>
                 <Tooltip
                   label="Retry failed items"
-                  shortcut="Ctrl+Enter"
+                  shortcut={keybinds.startConversion}
                   position="top"
                   className="block w-full"
                 >
@@ -342,6 +385,7 @@ export default function App(): React.JSX.Element {
           settings={settings}
           engineStatuses={engineStatuses}
           onClose={() => setSettingsOpen(false)}
+          onOpenKeybinds={() => setKeybindsOpen(true)}
           onUpdateSettings={updateSettings}
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
@@ -360,9 +404,21 @@ export default function App(): React.JSX.Element {
         cancelled={summary.cancelled}
         enginePreference={batch.enginePreference}
         engineStatuses={engineStatuses}
+        keybinds={keybinds}
         version={appVersion}
         settingsOpen={settingsOpen}
+        keybindsOpen={keybindsOpen}
         onToggleSettings={() => setSettingsOpen((prev) => !prev)}
+        onOpenKeybinds={() => setKeybindsOpen(true)}
+      />
+
+      <KeybindsModal
+        open={keybindsOpen}
+        keybinds={keybinds}
+        onClose={() => setKeybindsOpen(false)}
+        onUpdateKeybind={updateKeybind}
+        onResetKeybinds={resetKeybinds}
+        onRecordingChange={setIsRecordingKeybind}
       />
     </div>
   )

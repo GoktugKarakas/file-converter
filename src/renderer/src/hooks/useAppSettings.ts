@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { EngineStatus } from '../../../shared/conversion'
-import type { AppSettings } from '../types/ui'
-import { loadSettings, saveSettings, stepZoomPercent } from '../utils/settingsStorage'
+import {
+  DEFAULT_KEYBINDS,
+  sanitizeSettings,
+  stepZoomPercent,
+  type AppSettings,
+  type KeybindAction,
+  type KeybindMap
+} from '../../../shared/settings'
+import { loadSettingsCache, saveSettingsCache } from '../utils/settingsStorage'
 
 export interface UseAppSettingsResult {
   settings: AppSettings
   updateSettings: (patch: Partial<AppSettings>) => void
+  updateKeybind: (action: KeybindAction, shortcut: string, swapWithAction?: KeybindAction) => void
+  resetKeybinds: () => void
   zoomIn: () => void
   zoomOut: () => void
   resetZoom: () => void
@@ -16,46 +25,105 @@ export interface UseAppSettingsResult {
 }
 
 export function useAppSettings(): UseAppSettingsResult {
-  const [settings, setSettings] = useState<AppSettings>(() => loadSettings())
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettingsCache())
   const [engineStatuses, setEngineStatuses] = useState<EngineStatus[]>([])
   const [appVersion, setAppVersion] = useState<string>('1.0.0')
+  const settingsRef = useRef<AppSettings>(settings)
   const hasMountedThemeRef = useRef(false)
   const themeTransitionTimerRef = useRef<number | null>(null)
 
-  const updateSettings = useCallback((patch: Partial<AppSettings>): void => {
-    setSettings((previous) => {
-      const next: AppSettings = { ...previous, ...patch }
-      saveSettings(next)
-      return next
-    })
+  useEffect(() => {
+    settingsRef.current = settings
+  }, [settings])
+
+  const persistPatch = useCallback((patch: Partial<AppSettings>): void => {
+    const next = sanitizeSettings(patch, settingsRef.current)
+    settingsRef.current = next
+    setSettings(next)
+    saveSettingsCache(next)
+
+    void window.api
+      .updateSettings(patch)
+      .then((persisted) => {
+        saveSettingsCache(persisted)
+      })
+      .catch(() => {
+        // Keep optimistic UI state and local cache if disk persistence fails.
+      })
   }, [])
+
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>): void => {
+      persistPatch(patch)
+    },
+    [persistPatch]
+  )
+
+  const updateKeybind = useCallback(
+    (action: KeybindAction, shortcut: string, swapWithAction?: KeybindAction): void => {
+      const currentKeybinds = settingsRef.current.keybinds
+      const previousShortcut = currentKeybinds[action]
+      const nextKeybinds: KeybindMap = {
+        ...currentKeybinds,
+        [action]: shortcut
+      }
+      if (swapWithAction && swapWithAction !== action) {
+        nextKeybinds[swapWithAction] = previousShortcut
+      }
+      persistPatch({ keybinds: nextKeybinds })
+    },
+    [persistPatch]
+  )
+
+  const resetKeybinds = useCallback((): void => {
+    persistPatch({ keybinds: { ...DEFAULT_KEYBINDS } })
+  }, [persistPatch])
 
   const zoomIn = useCallback((): void => {
-    setSettings((previous) => {
-      const nextZoom = stepZoomPercent(previous.zoomPercent, 'in')
-      if (nextZoom === previous.zoomPercent) return previous
-      const next: AppSettings = { ...previous, zoomPercent: nextZoom }
-      saveSettings(next)
-      return next
-    })
-  }, [])
+    const nextZoom = stepZoomPercent(settingsRef.current.zoomPercent, 'in')
+    if (nextZoom === settingsRef.current.zoomPercent) return
+    persistPatch({ zoomPercent: nextZoom })
+  }, [persistPatch])
 
   const zoomOut = useCallback((): void => {
-    setSettings((previous) => {
-      const nextZoom = stepZoomPercent(previous.zoomPercent, 'out')
-      if (nextZoom === previous.zoomPercent) return previous
-      const next: AppSettings = { ...previous, zoomPercent: nextZoom }
-      saveSettings(next)
-      return next
-    })
-  }, [])
+    const nextZoom = stepZoomPercent(settingsRef.current.zoomPercent, 'out')
+    if (nextZoom === settingsRef.current.zoomPercent) return
+    persistPatch({ zoomPercent: nextZoom })
+  }, [persistPatch])
 
   const resetZoom = useCallback((): void => {
-    updateSettings({ zoomPercent: 100 })
-  }, [updateSettings])
+    persistPatch({ zoomPercent: 100 })
+  }, [persistPatch])
 
   useEffect(() => {
     let active = true
+
+    const hydrateSettings = async (): Promise<void> => {
+      try {
+        const stored = await window.api.getSettings()
+        if (!active) return
+
+        let resolved = stored
+        if (!resolved.defaultOutputDirectory) {
+          try {
+            const defaultDir = await window.api.getDefaultOutputDirectory()
+            if (!active) return
+            if (defaultDir) {
+              resolved = await window.api.updateSettings({ defaultOutputDirectory: defaultDir })
+            }
+          } catch {
+            // Leave empty if default documents directory is unavailable.
+          }
+        }
+
+        if (!active) return
+        settingsRef.current = resolved
+        setSettings(resolved)
+        saveSettingsCache(resolved)
+      } catch {
+        // Fallback to cached settings if IPC is unavailable.
+      }
+    }
 
     const loadInitialMetadata = async (): Promise<void> => {
       try {
@@ -71,24 +139,8 @@ export function useAppSettings(): UseAppSettingsResult {
       }
     }
 
-    const loadDefaultDirectory = async (): Promise<void> => {
-      if (loadSettings().defaultOutputDirectory) return
-      try {
-        const defaultDir = await window.api.getDefaultOutputDirectory()
-        if (!active || !defaultDir) return
-        setSettings((previous) => {
-          if (previous.defaultOutputDirectory) return previous
-          const next: AppSettings = { ...previous, defaultOutputDirectory: defaultDir }
-          saveSettings(next)
-          return next
-        })
-      } catch {
-        // Ignore if default directory cannot be determined.
-      }
-    }
-
+    void hydrateSettings()
     void loadInitialMetadata()
-    void loadDefaultDirectory()
 
     return () => {
       active = false
@@ -154,14 +206,16 @@ export function useAppSettings(): UseAppSettingsResult {
   const chooseDefaultOutputDirectory = useCallback(async (): Promise<string | null> => {
     const selected = await window.api.selectOutputDirectory()
     if (selected !== null) {
-      updateSettings({ defaultOutputDirectory: selected })
+      persistPatch({ defaultOutputDirectory: selected })
     }
     return selected
-  }, [updateSettings])
+  }, [persistPatch])
 
   return {
     settings,
     updateSettings,
+    updateKeybind,
+    resetKeybinds,
     zoomIn,
     zoomOut,
     resetZoom,

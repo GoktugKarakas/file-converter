@@ -22,9 +22,11 @@ import {
 } from '../utils/batchLifecycle'
 
 export interface UseConversionBatchOptions {
-  preferredEngine: EnginePreference
-  defaultOutputDirectory: string
+  enginePreference: EnginePreference
+  outputDirectory: string
   engineStatuses: readonly EngineStatus[]
+  onEnginePreferenceChange: (engine: EnginePreference) => void
+  onOutputDirectoryChange: (directory: string) => void
 }
 
 export interface UseConversionBatchResult {
@@ -85,9 +87,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const [items, setItems] = useState<QueueItem[]>([])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [removingIds, setRemovingIds] = useState<Set<string>>(() => new Set())
-  const [engineOverride, setEngineOverride] = useState<EnginePreference | null>(null)
   const [targetFormat, setTargetFormat] = useState<TargetFormat>('pdf')
-  const [outputOverride, setOutputOverride] = useState<string | null>(null)
 
   const [isConverting, setIsConverting] = useState(false)
   const [isCancelling, setIsCancelling] = useState(false)
@@ -104,8 +104,8 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const feedbackTimerRef = useRef<number | null>(null)
   const removalTimersRef = useRef<number[]>([])
 
-  const enginePreference = engineOverride ?? options.preferredEngine
-  const outputDirectory = outputOverride ?? options.defaultOutputDirectory
+  const { enginePreference, outputDirectory, onEnginePreferenceChange, onOutputDirectoryChange } =
+    options
 
   const showDropFeedback = useCallback((next: DropZoneFeedback, durationMs: number): void => {
     if (feedbackTimerRef.current !== null) {
@@ -281,13 +281,13 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     try {
       const selected = await window.api.selectOutputDirectory()
       if (selected !== null) {
-        setOutputOverride(selected)
+        onOutputDirectoryChange(selected)
         setBatchError(null)
       }
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : String(err))
     }
-  }, [isConverting])
+  }, [isConverting, onOutputDirectoryChange])
 
   const openOutputFolder = useCallback(async (): Promise<void> => {
     if (!outputDirectory) return
@@ -474,13 +474,19 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     setNotice(null)
   }, [])
 
-  const setEnginePreference = useCallback((engine: EnginePreference): void => {
-    setEngineOverride(engine)
-  }, [])
+  const setEnginePreference = useCallback(
+    (engine: EnginePreference): void => {
+      onEnginePreferenceChange(engine)
+    },
+    [onEnginePreferenceChange]
+  )
 
-  const setOutputDirectory = useCallback((directory: string): void => {
-    setOutputOverride(directory)
-  }, [])
+  const setOutputDirectory = useCallback(
+    (directory: string): void => {
+      onOutputDirectoryChange(directory)
+    },
+    [onOutputDirectoryChange]
+  )
 
   return {
     items,
