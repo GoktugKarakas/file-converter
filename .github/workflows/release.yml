@@ -57,7 +57,7 @@ jobs:
           "version=$tagVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "is_prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Guard against modifying published releases
+            - name: Guard against modifying published releases
         id: release_check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,15 +66,19 @@ jobs:
           $output = gh release view $env:TAG --json isDraft 2>&1
           if ($LASTEXITCODE -eq 0) {
             $release = $output | ConvertFrom-Json
+
             if (-not $release.isDraft) {
-              throw "Refusing to modify already published release '$env:TAG'."
+              throw "Refusing to modify already published release."
             }
+
             "release_exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           } elseif ($output -match 'release not found') {
             "release_exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           } else {
-            throw "Failed to inspect existing release state for '$env:TAG': $output"
+            throw "Failed to inspect existing release state: $output"
           }
+
+          exit 0
 
       - name: Install dependencies
         run: npm ci
