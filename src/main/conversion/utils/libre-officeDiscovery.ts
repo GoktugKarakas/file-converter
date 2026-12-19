@@ -1,5 +1,22 @@
-import { spawn } from 'node:child_process'
 import path from 'node:path'
+
+import { runProcess, type ProcessOptions, type ProcessResult } from './processRunner'
+
+export interface DiscoveryDependencies {
+  executeProcess?: (
+    executable: string,
+    args: string[],
+    options?: ProcessOptions
+  ) => Promise<ProcessResult>
+  candidates?: string[]
+}
+
+const DISCOVERY_PROCESS_OPTIONS: ProcessOptions = {
+  timeoutMs: 5000,
+  killGraceMs: 1000,
+  maxOutputBytes: 64 * 1024
+}
+
 //TODO: revisit other operating systems path-finding of libre office
 function getExecutableCandidates(): string[] {
   switch (process.platform) {
@@ -31,35 +48,26 @@ function getExecutableCandidates(): string[] {
   }
 }
 
-function checkExecutable(executable: string): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
-    const child = spawn(executable, ['--version'], {
-      windowsHide: true,
-      stdio: 'ignore'
-    })
-
-    let timedOut = false
-
-    const timeout = setTimeout(() => {
-      timedOut = true
-      child.kill()
-    }, 5000)
-
-    child.once('error', () => {
-      clearTimeout(timeout)
-      resolve(false)
-    })
-
-    child.once('close', (code) => {
-      clearTimeout(timeout)
-      resolve(!timedOut && code === 0)
-    })
-  })
+async function checkExecutable(
+  executable: string,
+  executeProcess: NonNullable<DiscoveryDependencies['executeProcess']>
+): Promise<boolean> {
+  try {
+    await executeProcess(executable, ['--version'], DISCOVERY_PROCESS_OPTIONS)
+    return true
+  } catch {
+    return false
+  }
 }
 
-export async function findLibreOfficeExecutable(): Promise<string | null> {
-  for (const candidate of getExecutableCandidates()) {
-    if (await checkExecutable(candidate)) {
+export async function findLibreOfficeExecutable(
+  dependencies: DiscoveryDependencies = {}
+): Promise<string | null> {
+  const executeProcess = dependencies.executeProcess ?? runProcess
+  const candidates = dependencies.candidates ?? getExecutableCandidates()
+
+  for (const candidate of candidates) {
+    if (await checkExecutable(candidate, executeProcess)) {
       return candidate
     }
   }
