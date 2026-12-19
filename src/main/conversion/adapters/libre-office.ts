@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { ConversionEngine } from '../types'
 import { findLibreOfficeExecutable } from '../utils/libre-officeDiscovery'
 import { validateConversionRequest } from '../utils/fileValidation'
-import { runProcess } from '../utils/processRunner'
+import { runProcess, type ProcessResult } from '../utils/processRunner'
 import { publishOutput } from '../utils/outputPublishing'
 import type { Logger } from '../../../shared/logger'
 
@@ -26,6 +26,14 @@ const conversionTargets = {
 export interface LibreOfficeEngineDependencies {
   findExecutable?: () => Promise<string | null>
   executeProcess?: typeof runProcess
+}
+
+function formatProcessOutput(result: ProcessResult, maxLength = 500): string {
+  const detail = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join('\n')
+  if (detail.length <= maxLength) {
+    return detail
+  }
+  return `${detail.slice(0, maxLength)}...`
 }
 
 export class LibreOfficeEngine implements ConversionEngine {
@@ -111,8 +119,9 @@ export class LibreOfficeEngine implements ConversionEngine {
       const tempOutputPath = path.join(workspace, path.basename(outputPath))
       const args = this.buildArguments(request, workspace)
 
+      let processResult: ProcessResult
       try {
-        await this.executeProcess(executable, args, {
+        processResult = await this.executeProcess(executable, args, {
           timeoutMs: 120_000
         })
       } catch (err) {
@@ -123,7 +132,27 @@ export class LibreOfficeEngine implements ConversionEngine {
       }
       this.logger.debug('conversion.process.completed', { engine: this.id })
 
-      await publishOutput(tempOutputPath, outputPath)
+      try {
+        await publishOutput(tempOutputPath, outputPath)
+      } catch (err) {
+        const diagnostic = formatProcessOutput(processResult)
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          const message = diagnostic
+            ? `LibreOffice exited without producing an output file: ${diagnostic}`
+            : 'LibreOffice exited without producing an output file.'
+          throw new Error(message, { cause: err })
+        }
+        if (
+          diagnostic &&
+          err instanceof Error &&
+          err.message === 'Conversion produced an invalid output file.'
+        ) {
+          throw new Error(`Conversion produced an invalid output file: ${diagnostic}`, {
+            cause: err
+          })
+        }
+        throw err
+      }
       this.logger.info('conversion.completed', { engine: this.id, outputPath })
 
       return {
