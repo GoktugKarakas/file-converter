@@ -52,6 +52,17 @@ export function loadSettings(): AppSettings {
   }
 }
 
+export function stepZoomPercent(current: number, direction: 'in' | 'out'): number {
+  const index = ZOOM_STEPS.findIndex((step) => step === current)
+  const fallbackIndex = ZOOM_STEPS.indexOf(100)
+  const currentIndex = index === -1 ? fallbackIndex : index
+  const nextIndex =
+    direction === 'in'
+      ? Math.min(ZOOM_STEPS.length - 1, currentIndex + 1)
+      : Math.max(0, currentIndex - 1)
+  return ZOOM_STEPS[nextIndex]
+}
+
 export function saveSettings(settings: AppSettings): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))

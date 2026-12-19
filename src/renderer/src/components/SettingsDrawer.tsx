@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
 
-import type { EnginePreference, EngineStatus } from '../../../shared/conversion'
+import type { EngineStatus } from '../../../shared/conversion'
 import type { AppSettings, ThemePreference } from '../types/ui'
 import { formatCompactPath } from '../utils/batchLifecycle'
 import { ZOOM_STEPS } from '../utils/settingsStorage'
+import { EngineSelect } from './EngineSelect'
 import { ChevronDownIcon, CloseIcon, FolderIcon, MonitorIcon, MoonIcon, SunIcon } from './Icons'
+import { Tooltip } from './Tooltip'
 
 interface SettingsDrawerProps {
   open: boolean
@@ -12,14 +14,10 @@ interface SettingsDrawerProps {
   engineStatuses: readonly EngineStatus[]
   onClose: () => void
   onUpdateSettings: (patch: Partial<AppSettings>) => void
+  onZoomIn: () => void
+  onZoomOut: () => void
+  onResetZoom: () => void
   onChooseDefaultOutputDirectory: () => Promise<string | null>
-}
-
-function getEngineLabel(id: EnginePreference, engineStatuses: readonly EngineStatus[]): string {
-  if (id === 'auto') return 'Automatic'
-  const base = id === 'libre-office' ? 'LibreOffice' : 'Microsoft Office'
-  const status = engineStatuses.find((entry) => entry.id === id)
-  return status && !status.available ? `${base} (Unavailable)` : base
 }
 
 export function SettingsDrawer({
@@ -28,8 +26,11 @@ export function SettingsDrawer({
   engineStatuses,
   onClose,
   onUpdateSettings,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
   onChooseDefaultOutputDirectory
-}: SettingsDrawerProps): React.JSX.Element | null {
+}: SettingsDrawerProps): React.JSX.Element {
   useEffect(() => {
     if (!open) return undefined
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -43,22 +44,8 @@ export function SettingsDrawer({
     }
   }, [onClose, open])
 
-  if (!open) return null
-
-  const currentZoomIndex = ZOOM_STEPS.findIndex((step) => step === settings.zoomPercent)
-  const effectiveZoomIndex = currentZoomIndex === -1 ? 2 : currentZoomIndex
-
-  const handleZoomOut = (): void => {
-    if (effectiveZoomIndex > 0) {
-      onUpdateSettings({ zoomPercent: ZOOM_STEPS[effectiveZoomIndex - 1] })
-    }
-  }
-
-  const handleZoomIn = (): void => {
-    if (effectiveZoomIndex < ZOOM_STEPS.length - 1) {
-      onUpdateSettings({ zoomPercent: ZOOM_STEPS[effectiveZoomIndex + 1] })
-    }
-  }
+  const minZoom = ZOOM_STEPS[0]
+  const maxZoom = ZOOM_STEPS[ZOOM_STEPS.length - 1]
 
   const themeOptions: Array<{
     value: ThemePreference
@@ -73,158 +60,167 @@ export function SettingsDrawer({
   return (
     <>
       <div
-        className="fixed inset-0 top-9 bottom-9 z-20 bg-[var(--bg-scrim)] min-[860px]:hidden"
+        className={`fixed inset-0 top-9 bottom-9 z-20 bg-[var(--bg-scrim)] transition-opacity duration-200 ease-out min-[860px]:hidden ${
+          open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
         onClick={onClose}
         aria-hidden="true"
       />
 
       <aside
         aria-label="Settings"
-        className="fixed top-9 right-0 bottom-9 z-30 flex w-72 flex-col overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] min-[860px]:static min-[860px]:z-auto min-[860px]:w-80 min-[860px]:shrink-0"
+        aria-hidden={!open}
+        className={`fixed top-9 right-0 bottom-9 z-30 flex w-72 flex-col overflow-hidden bg-[var(--bg-surface)] transition-[transform,width,visibility,border-color] duration-200 ease-out min-[860px]:static min-[860px]:z-auto min-[860px]:shrink-0 min-[860px]:translate-x-0 ${
+          open
+            ? 'visible translate-x-0 border-l border-[var(--border-subtle)] min-[860px]:w-80'
+            : 'invisible pointer-events-none translate-x-full border-l border-transparent min-[860px]:w-0'
+        }`}
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">Settings</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close settings"
-            className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
-          >
-            <CloseIcon className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-6 p-5">
-          <section className="flex flex-col gap-4">
-            <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
-              Conversion
-            </h3>
-
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12px] font-medium text-[var(--text-primary)]">
-                Preferred engine
-              </span>
-              <div className="relative">
-                <select
-                  value={settings.preferredEngine}
-                  onChange={(event) =>
-                    onUpdateSettings({
-                      preferredEngine: event.target.value as EnginePreference
-                    })
-                  }
-                  className="w-full appearance-none rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] py-2 pl-3 pr-8 text-[13px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--border-strong)] focus:outline-none"
-                >
-                  <option value="auto">{getEngineLabel('auto', engineStatuses)}</option>
-                  <option value="libre-office">
-                    {getEngineLabel('libre-office', engineStatuses)}
-                  </option>
-                  <option value="ms-office">{getEngineLabel('ms-office', engineStatuses)}</option>
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              </div>
-            </label>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[12px] font-medium text-[var(--text-primary)]">
-                Default output directory
-              </span>
+        <div className="flex h-full w-72 flex-col overflow-y-auto min-[860px]:w-80">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+            <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">Settings</h2>
+            <Tooltip label="Close settings" shortcut="Esc" position="bottom" align="end">
               <button
                 type="button"
-                onClick={() => void onChooseDefaultOutputDirectory()}
-                title={settings.defaultOutputDirectory || undefined}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
+                onClick={onClose}
+                aria-label="Close settings"
+                className="btn-interactive flex h-6 w-6 items-center justify-center rounded-sm text-[var(--text-secondary)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]"
               >
-                <span className="min-w-0 truncate">
-                  {settings.defaultOutputDirectory
-                    ? formatCompactPath(settings.defaultOutputDirectory)
-                    : 'Choose folder...'}
-                </span>
-                <FolderIcon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                <CloseIcon className="h-3.5 w-3.5" />
               </button>
-            </div>
-          </section>
+            </Tooltip>
+          </div>
 
-          <div className="border-t border-[var(--border-subtle)]" />
+          <div className="flex flex-col gap-6 p-5">
+            <section className="flex flex-col gap-4">
+              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                Conversion
+              </h3>
 
-          <section className="flex flex-col gap-4">
-            <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
-              Appearance
-            </h3>
+              <EngineSelect
+                label="Preferred engine"
+                value={settings.preferredEngine}
+                engineStatuses={engineStatuses}
+                onChange={(preferredEngine) => onUpdateSettings({ preferredEngine })}
+              />
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12px] font-medium text-[var(--text-primary)]">Language</span>
-              <div className="relative">
-                <select
-                  value={settings.language}
-                  disabled
-                  className="w-full appearance-none rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] py-2 pl-3 pr-8 text-[13px] text-[var(--text-primary)] opacity-80"
-                >
-                  <option value="en">English</option>
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              </div>
-            </label>
-
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-[12px]">
-                <span className="font-medium text-[var(--text-primary)]">Zoom level</span>
-                <span className="tabular-nums text-[var(--text-secondary)]">
-                  {settings.zoomPercent}%
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-medium text-[var(--text-primary)]">
+                  Default output directory
                 </span>
+                <Tooltip
+                  label={settings.defaultOutputDirectory || 'Choose default output directory'}
+                  position="top"
+                  align="start"
+                  className="block w-full"
+                  maxWidthClass="max-w-[280px]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void onChooseDefaultOutputDirectory()}
+                    className="btn-interactive flex h-[38px] w-full items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 text-left text-[13px] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)]"
+                  >
+                    <span className="min-w-0 truncate">
+                      {settings.defaultOutputDirectory
+                        ? formatCompactPath(settings.defaultOutputDirectory)
+                        : 'Choose folder...'}
+                    </span>
+                    <FolderIcon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                  </button>
+                </Tooltip>
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  disabled={effectiveZoomIndex <= 0}
-                  onClick={handleZoomOut}
-                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ zoomPercent: 100 })}
-                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
-                >
-                  Reset
-                </button>
-                <button
-                  type="button"
-                  disabled={effectiveZoomIndex >= ZOOM_STEPS.length - 1}
-                  onClick={handleZoomIn}
-                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  +
-                </button>
-              </div>
-            </div>
+            </section>
 
-            <div className="flex flex-col gap-2">
-              <span className="text-[12px] font-medium text-[var(--text-primary)]">Theme</span>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
-                {themeOptions.map((option) => {
-                  const selected = settings.theme === option.value
-                  return (
+            <div className="border-t border-[var(--border-subtle)]" />
+
+            <section className="flex flex-col gap-4">
+              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                Appearance
+              </h3>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-medium text-[var(--text-primary)]">Language</span>
+                <div className="relative">
+                  <select
+                    value={settings.language}
+                    disabled
+                    className="h-[38px] w-full appearance-none rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] pl-3 pr-8 text-[13px] text-[var(--text-primary)] opacity-80"
+                  >
+                    <option value="en">English</option>
+                  </select>
+                  <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+                </div>
+              </label>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-[var(--text-primary)]">Zoom level</span>
+                  <span className="tabular-nums text-[var(--text-secondary)]">
+                    {settings.zoomPercent}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Tooltip label="Zoom out" shortcut="Ctrl+-" className="block w-full">
                     <button
-                      key={option.value}
                       type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => onUpdateSettings({ theme: option.value })}
-                      className={`flex flex-col items-center justify-center gap-1.5 rounded-md border py-2.5 text-[12px] font-medium transition-colors ${
-                        selected
-                          ? 'border-[var(--border-strong)] bg-[var(--bg-surface-active)] text-[var(--text-primary)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
-                      }`}
+                      disabled={settings.zoomPercent <= minZoom}
+                      onClick={onZoomOut}
+                      className="btn-interactive w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      {option.icon}
-                      <span>{option.label}</span>
+                      −
                     </button>
-                  )
-                })}
+                  </Tooltip>
+                  <Tooltip label="Reset zoom" shortcut="Ctrl+0" className="block w-full">
+                    <button
+                      type="button"
+                      onClick={onResetZoom}
+                      className="btn-interactive w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]"
+                    >
+                      Reset
+                    </button>
+                  </Tooltip>
+                  <Tooltip label="Zoom in" shortcut="Ctrl++" className="block w-full">
+                    <button
+                      type="button"
+                      disabled={settings.zoomPercent >= maxZoom}
+                      onClick={onZoomIn}
+                      className="btn-interactive w-full rounded-md border border-[var(--border)] bg-[var(--bg-input)] py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      +
+                    </button>
+                  </Tooltip>
+                </div>
               </div>
-            </div>
-          </section>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-[12px] font-medium text-[var(--text-primary)]">Theme</span>
+                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+                  {themeOptions.map((option) => {
+                    const selected = settings.theme === option.value
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => onUpdateSettings({ theme: option.value })}
+                        className={`btn-interactive flex flex-col items-center justify-center gap-1.5 rounded-md border py-2.5 text-[12px] font-medium ${
+                          selected
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                            : 'border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span className={selected ? 'text-[var(--accent)]' : ''}>
+                          {option.icon}
+                        </span>
+                        <span>{option.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </aside>
     </>

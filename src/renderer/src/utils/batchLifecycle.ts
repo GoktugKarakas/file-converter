@@ -2,9 +2,11 @@ import {
   SOURCE_FORMATS,
   type BatchItemResult,
   type ConversionState,
+  type EnginePreference,
+  type EngineStatus,
   type FileMetadata
 } from '../../../shared/conversion'
-import type { BatchSummary, QueueItem, SourceFilter } from '../types/ui'
+import type { BatchSummary, FooterStatus, QueueItem } from '../types/ui'
 
 export interface DeriveConversionStateOptions {
   isConverting: boolean
@@ -18,7 +20,27 @@ export interface IncomingFilesClassification {
   duplicates: number
 }
 
+export interface FormatFooterStatusOptions {
+  total: number
+  activeCompleted: number
+  activeTotal: number
+  succeeded: number
+  failed: number
+  cancelled: number
+  enginePreference: EnginePreference
+  engineStatuses: readonly EngineStatus[]
+}
+
 const SOURCE_FORMAT_SET = new Set<string>(SOURCE_FORMATS)
+
+const SUPPORTED_OFFICE_MIMES = new Set<string>([
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-word.document.macroenabled.12',
+  'application/vnd.ms-powerpoint.presentation.macroenabled.12',
+  'application/vnd.ms-excel.sheet.macroenabled.12'
+])
 
 export function isSupportedSourceExtension(extension: string): boolean {
   return SOURCE_FORMAT_SET.has(extension.toLowerCase())
@@ -31,16 +53,6 @@ export function normalizePathKey(filePath: string, caseInsensitive = true): stri
 export function getFileStem(fileName: string): string {
   const lastDot = fileName.lastIndexOf('.')
   return lastDot > 0 ? fileName.slice(0, lastDot) : fileName
-}
-
-export function matchesSourceFilter(
-  item: Pick<QueueItem, 'extension'>,
-  filter: SourceFilter
-): boolean {
-  if (filter === 'auto') {
-    return isSupportedSourceExtension(item.extension)
-  }
-  return item.extension.toLowerCase() === filter
 }
 
 export function deriveConversionState(
@@ -89,11 +101,8 @@ export function deriveConversionState(
   return 'ready'
 }
 
-export function summarizeBatch(
-  items: readonly QueueItem[],
-  sourceFilter: SourceFilter
-): BatchSummary {
-  let eligible = 0
+export function summarizeBatch(items: readonly QueueItem[]): BatchSummary {
+  let totalSizeBytes = 0
   let succeeded = 0
   let failed = 0
   let cancelled = 0
@@ -102,8 +111,8 @@ export function summarizeBatch(
   const engines = new Set<string>()
 
   for (const item of items) {
-    if (matchesSourceFilter(item, sourceFilter)) {
-      eligible++
+    if (item.sizeBytes !== null && Number.isFinite(item.sizeBytes) && item.sizeBytes >= 0) {
+      totalSizeBytes += item.sizeBytes
     }
     if (item.engine) {
       engines.add(item.engine)
@@ -129,7 +138,7 @@ export function summarizeBatch(
 
   return {
     total: items.length,
-    eligible,
+    totalSizeBytes,
     succeeded,
     failed,
     cancelled,
@@ -258,6 +267,125 @@ export function applyBatchResultsToQueue(
   }
 
   return next
+}
+
+export function resolveEffectiveEngine(
+  preference: EnginePreference,
+  statuses: readonly EngineStatus[]
+): { id: EngineStatus['id'] | null; available: boolean } {
+  if (statuses.length === 0) {
+    return { id: preference === 'auto' ? null : preference, available: true }
+  }
+
+  if (preference === 'auto') {
+    const firstAvailable = statuses.find((entry) => entry.available)
+    return firstAvailable
+      ? { id: firstAvailable.id, available: true }
+      : { id: null, available: false }
+  }
+
+  const match = statuses.find((entry) => entry.id === preference)
+  return { id: preference, available: match ? match.available : false }
+}
+
+export function formatFooterStatus(
+  state: ConversionState,
+  options: FormatFooterStatusOptions
+): FooterStatus {
+  const effective = resolveEffectiveEngine(options.enginePreference, options.engineStatuses)
+  const engineLabel = effective.id ? formatEngineLabel(effective.id) : null
+
+  switch (state) {
+    case 'idle': {
+      if (options.engineStatuses.length > 0 && !effective.available) {
+        return {
+          label: engineLabel ? `${engineLabel} unavailable` : 'No conversion engine detected',
+          tone: 'warning'
+        }
+      }
+      return {
+        label: engineLabel ? `Ready · ${engineLabel}` : 'Ready',
+        tone: 'success'
+      }
+    }
+    case 'ready': {
+      const fileWord = options.total === 1 ? 'file' : 'files'
+      if (options.engineStatuses.length > 0 && !effective.available) {
+        return {
+          label: engineLabel ? `${engineLabel} unavailable` : 'No conversion engine detected',
+          tone: 'warning'
+        }
+      }
+      return {
+        label: engineLabel
+          ? `${options.total} ${fileWord} queued · ${engineLabel}`
+          : `${options.total} ${fileWord} queued`,
+        tone: 'success'
+      }
+    }
+    case 'converting':
+      return {
+        label:
+          options.activeTotal > 0
+            ? `Converting ${options.activeCompleted} of ${options.activeTotal}`
+            : 'Converting...',
+        tone: 'accent'
+      }
+    case 'completed':
+      return {
+        label: `${options.succeeded} of ${options.total} converted`,
+        tone: 'success'
+      }
+    case 'partial': {
+      const incomplete = options.failed + options.cancelled
+      return {
+        label: `${options.succeeded} converted · ${incomplete} incomplete`,
+        tone: 'warning'
+      }
+    }
+    case 'failed':
+      return {
+        label:
+          options.failed === 0 && options.cancelled > 0
+            ? 'Conversion cancelled'
+            : 'Conversion failed',
+        tone: 'error'
+      }
+  }
+}
+
+export function classifyDraggedItems(items: DataTransferItemList): 'valid' | 'invalid' | 'unknown' {
+  if (!items || items.length === 0) {
+    return 'unknown'
+  }
+
+  let sawTypedFile = false
+  let sawValidMime = false
+  let sawUnknownMime = false
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (item.kind !== 'file') {
+      continue
+    }
+    const mime = item.type.toLowerCase()
+    if (!mime) {
+      sawUnknownMime = true
+      continue
+    }
+    sawTypedFile = true
+    if (SUPPORTED_OFFICE_MIMES.has(mime)) {
+      sawValidMime = true
+    }
+  }
+
+  if (sawValidMime) {
+    return 'valid'
+  }
+  if (sawTypedFile && !sawUnknownMime) {
+    return 'invalid'
+  }
+  return 'unknown'
 }
 
 export function formatFileSize(sizeBytes: number | null): string {
