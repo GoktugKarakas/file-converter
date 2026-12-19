@@ -10,5 +10,24 @@
   },
   "[json]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
-  }
+  },
+  "cSpell.words": [
+    "asar",
+    "blockmap",
+    "clobber",
+    "docx",
+    "keybind",
+    "keybinds",
+    "lstat",
+    "mkdtemp",
+    "nsis",
+    "outdir",
+    "pptx",
+    "prerelease",
+    "soffice",
+    "taskkill",
+    "typecheck",
+    "unmaximize",
+    "xlsx"
+  ]
 }
