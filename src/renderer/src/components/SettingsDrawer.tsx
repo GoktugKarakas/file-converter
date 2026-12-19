@@ -3,9 +3,18 @@ import { useEffect } from 'react'
 import type { EngineStatus } from '../../../shared/conversion'
 import type { AppSettings, ThemePreference } from '../types/ui'
 import { formatCompactPath } from '../utils/batchLifecycle'
+import { formatShortcutDisplay } from '../utils/keybinds'
 import { ZOOM_STEPS } from '../utils/settingsStorage'
 import { EngineSelect } from './EngineSelect'
-import { ChevronDownIcon, CloseIcon, FolderIcon, MonitorIcon, MoonIcon, SunIcon } from './Icons'
+import {
+  ChevronDownIcon,
+  CloseIcon,
+  FolderIcon,
+  KeyboardIcon,
+  MonitorIcon,
+  MoonIcon,
+  SunIcon
+} from './Icons'
 import { Tooltip } from './Tooltip'
 
 interface SettingsDrawerProps {
@@ -13,6 +22,7 @@ interface SettingsDrawerProps {
   settings: AppSettings
   engineStatuses: readonly EngineStatus[]
   onClose: () => void
+  onOpenKeybinds: () => void
   onUpdateSettings: (patch: Partial<AppSettings>) => void
   onZoomIn: () => void
   onZoomOut: () => void
@@ -25,6 +35,7 @@ export function SettingsDrawer({
   settings,
   engineStatuses,
   onClose,
+  onOpenKeybinds,
   onUpdateSettings,
   onZoomIn,
   onZoomOut,
@@ -79,7 +90,12 @@ export function SettingsDrawer({
         <div className="flex h-full w-72 flex-col overflow-y-auto min-[860px]:w-80">
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
             <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">Settings</h2>
-            <Tooltip label="Close settings" shortcut="Esc" position="bottom" align="end">
+            <Tooltip
+              label="Close settings"
+              shortcut={settings.keybinds.dismiss}
+              position="bottom"
+              align="end"
+            >
               <button
                 type="button"
                 onClick={onClose}
@@ -160,7 +176,11 @@ export function SettingsDrawer({
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  <Tooltip label="Zoom out" shortcut="Ctrl+-" className="block w-full">
+                  <Tooltip
+                    label="Zoom out"
+                    shortcut={settings.keybinds.zoomOut}
+                    className="block w-full"
+                  >
                     <button
                       type="button"
                       disabled={settings.zoomPercent <= minZoom}
@@ -170,7 +190,11 @@ export function SettingsDrawer({
                       −
                     </button>
                   </Tooltip>
-                  <Tooltip label="Reset zoom" shortcut="Ctrl+0" className="block w-full">
+                  <Tooltip
+                    label="Reset zoom"
+                    shortcut={settings.keybinds.resetZoom}
+                    className="block w-full"
+                  >
                     <button
                       type="button"
                       onClick={onResetZoom}
@@ -179,7 +203,11 @@ export function SettingsDrawer({
                       Reset
                     </button>
                   </Tooltip>
-                  <Tooltip label="Zoom in" shortcut="Ctrl++" className="block w-full">
+                  <Tooltip
+                    label="Zoom in"
+                    shortcut={settings.keybinds.zoomIn}
+                    className="block w-full"
+                  >
                     <button
                       type="button"
                       disabled={settings.zoomPercent >= maxZoom}
@@ -219,6 +247,27 @@ export function SettingsDrawer({
                   })}
                 </div>
               </div>
+            </section>
+
+            <div className="border-t border-[var(--border-subtle)]" />
+
+            <section className="flex flex-col gap-3">
+              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                Shortcuts
+              </h3>
+              <button
+                type="button"
+                onClick={onOpenKeybinds}
+                className="btn-interactive flex h-[38px] w-full items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-input)] px-3 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-interactive)]"
+              >
+                <span className="flex items-center gap-2">
+                  <KeyboardIcon className="h-4 w-4 text-[var(--text-secondary)]" />
+                  <span>Customize keybinds</span>
+                </span>
+                <kbd className="rounded-sm border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                  {formatShortcutDisplay(settings.keybinds.openKeybinds)}
+                </kbd>
+              </button>
             </section>
           </div>
         </div>

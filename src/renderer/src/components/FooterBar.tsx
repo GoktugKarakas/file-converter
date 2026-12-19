@@ -1,7 +1,8 @@
 import type { ConversionState, EnginePreference, EngineStatus } from '../../../shared/conversion'
+import type { KeybindMap } from '../../../shared/settings'
 import type { FooterStatusTone } from '../types/ui'
 import { formatFooterStatus } from '../utils/batchLifecycle'
-import { SettingsIcon } from './Icons'
+import { KeyboardIcon, SettingsIcon } from './Icons'
 import { Tooltip } from './Tooltip'
 
 interface FooterBarProps {
@@ -14,9 +15,12 @@ interface FooterBarProps {
   cancelled: number
   enginePreference: EnginePreference
   engineStatuses: readonly EngineStatus[]
+  keybinds: KeybindMap
   version: string
   settingsOpen: boolean
+  keybindsOpen: boolean
   onToggleSettings: () => void
+  onOpenKeybinds: () => void
 }
 
 function getToneColor(tone: FooterStatusTone): string {
@@ -44,9 +48,12 @@ export function FooterBar({
   cancelled,
   enginePreference,
   engineStatuses,
+  keybinds,
   version,
   settingsOpen,
-  onToggleSettings
+  keybindsOpen,
+  onToggleSettings,
+  onOpenKeybinds
 }: FooterBarProps): React.JSX.Element {
   const status = formatFooterStatus(state, {
     total,
@@ -70,9 +77,29 @@ export function FooterBar({
         <span className="truncate">{status.label}</span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2.5 text-[var(--text-secondary)]">
+      <div className="flex shrink-0 items-center gap-2 text-[var(--text-secondary)]">
         <span className="tabular-nums">v{version}</span>
-        <Tooltip label="Settings" shortcut="Ctrl+," position="top" align="end">
+        <Tooltip
+          label="Keyboard shortcuts"
+          shortcut={keybinds.openKeybinds}
+          position="top"
+          align="end"
+        >
+          <button
+            type="button"
+            onClick={onOpenKeybinds}
+            aria-label="Open keyboard shortcuts"
+            aria-expanded={keybindsOpen}
+            className={`btn-interactive flex h-6 w-6 items-center justify-center rounded-sm ${
+              keybindsOpen
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <KeyboardIcon className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
+        <Tooltip label="Settings" shortcut={keybinds.toggleSettings} position="top" align="end">
           <button
             type="button"
             onClick={onToggleSettings}

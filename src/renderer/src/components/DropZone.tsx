@@ -9,6 +9,7 @@ interface DropZoneProps {
   disabled: boolean
   compact?: boolean
   feedback: DropZoneFeedback
+  addFilesShortcut: string
   onSelectFiles: () => void
   onDropFiles: (files: FileList) => void
 }
@@ -19,6 +20,7 @@ export function DropZone({
   disabled,
   compact = false,
   feedback,
+  addFilesShortcut,
   onSelectFiles,
   onDropFiles
 }: DropZoneProps): React.JSX.Element {
@@ -90,7 +92,12 @@ export function DropZone({
           : 'cursor-pointer border-[var(--border-dashed)] bg-[var(--bg-surface)] hover:border-[var(--accent)] hover:bg-[var(--bg-interactive)]'
 
   return (
-    <Tooltip label="Add files" shortcut="Ctrl+O" position="bottom" className="block w-full">
+    <Tooltip
+      label="Add files"
+      shortcut={addFilesShortcut}
+      position="bottom"
+      className="block w-full"
+    >
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}

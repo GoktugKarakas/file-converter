@@ -5,6 +5,7 @@ import { Tooltip } from './Tooltip'
 interface OutputDirectoryRowProps {
   outputDirectory: string
   disabled: boolean
+  openShortcut: string
   onChangeDirectory: () => void
   onOpenDirectory: () => void
 }
@@ -12,6 +13,7 @@ interface OutputDirectoryRowProps {
 export function OutputDirectoryRow({
   outputDirectory,
   disabled,
+  openShortcut,
   onChangeDirectory,
   onOpenDirectory
 }: OutputDirectoryRowProps): React.JSX.Element {
@@ -42,7 +44,7 @@ export function OutputDirectoryRow({
 
       <div className="flex shrink-0 items-center gap-2">
         {outputDirectory && (
-          <Tooltip label="Open output folder" shortcut="Ctrl+Shift+O" position="top" align="end">
+          <Tooltip label="Open output folder" shortcut={openShortcut} position="top" align="end">
             <button
               type="button"
               onClick={onOpenDirectory}

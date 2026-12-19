@@ -25,6 +25,8 @@ interface FileQueueProps {
   duplicateIds: ReadonlySet<string>
   selectedIds: ReadonlySet<string>
   removingIds: ReadonlySet<string>
+  addFilesShortcut: string
+  deleteShortcut: string
   containerRef: RefObject<HTMLDivElement | null>
   onToggleSelect: (id: string) => void
   onRemoveItem: (id: string) => void
@@ -93,6 +95,8 @@ export function FileQueue({
   duplicateIds,
   selectedIds,
   removingIds,
+  addFilesShortcut,
+  deleteShortcut,
   containerRef,
   onToggleSelect,
   onRemoveItem,
@@ -229,7 +233,7 @@ export function FileQueue({
 
       {state === 'ready' && (
         <div className="flex shrink-0 items-center justify-between gap-2 text-[12px]">
-          <Tooltip label="Add files" shortcut="Ctrl+O" position="top" align="start">
+          <Tooltip label="Add files" shortcut={addFilesShortcut} position="top" align="start">
             <button
               type="button"
               onClick={onAddMoreFiles}
@@ -242,7 +246,7 @@ export function FileQueue({
 
           <span className="tabular-nums text-[var(--text-secondary)]">
             {selectedIds.size > 0
-              ? `${selectedIds.size} selected · Press Delete to remove`
+              ? `${selectedIds.size} selected · Press ${deleteShortcut} to remove`
               : `${items.length} file${items.length === 1 ? '' : 's'} ready`}
           </span>
         </div>

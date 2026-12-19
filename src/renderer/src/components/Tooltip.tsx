@@ -1,3 +1,5 @@
+import { formatShortcutDisplay } from '../utils/keybinds'
+
 interface TooltipProps {
   label: string
   shortcut?: string
@@ -6,12 +8,6 @@ interface TooltipProps {
   className?: string
   maxWidthClass?: string
   children: React.ReactNode
-}
-
-function formatShortcutForPlatform(shortcut: string): string {
-  const isMac = typeof window !== 'undefined' && window.api?.platform === 'darwin'
-  if (!isMac) return shortcut
-  return shortcut.replace(/Ctrl\+/g, '⌘').replace(/Shift\+/g, '⇧')
 }
 
 export function Tooltip({
@@ -37,7 +33,7 @@ export function Tooltip({
         <span className="break-all">{label}</span>
         {shortcut && (
           <kbd className="shrink-0 rounded-sm border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-            {formatShortcutForPlatform(shortcut)}
+            {formatShortcutDisplay(shortcut)}
           </kbd>
         )}
       </span>
