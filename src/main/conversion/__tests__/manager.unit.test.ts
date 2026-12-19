@@ -4,7 +4,11 @@ import { describe, test } from 'node:test'
 
 import { ConversionManager } from '../manager'
 import type { ConversionEngine } from '../types'
-import type { ConversionRequest, ConversionResult } from '../../../shared/conversion'
+import type {
+  BatchProgressEvent,
+  ConversionRequest,
+  ConversionResult
+} from '../../../shared/conversion'
 import type { Logger, LogContext } from '../../../shared/logger'
 
 type LoggedEvent = {
@@ -391,5 +395,96 @@ describe('ConversionManager.convertBatch', () => {
     assert.equal(alternativeEngine.calls.conversions.length, 1)
     assert.equal(results[0].success, true)
     if (results[0].success) assert.equal(results[0].result.engine, 'ms-office')
+  })
+
+  test('auto selects first available engine and falls back when unavailable', async () => {
+    const { logger } = makeLogger()
+    const primary = makeEngine({ id: 'libre-office', available: false })
+    const fallback = makeEngine({ id: 'ms-office', available: true })
+    const manager = new ConversionManager([primary.engine, fallback.engine], logger)
+
+    const results = await manager.convertBatch([makeRequest('report.docx')], 'auto')
+
+    assert.equal(primary.calls.availability, 1)
+    assert.equal(primary.calls.conversions.length, 0)
+    assert.equal(fallback.calls.availability, 1)
+    assert.equal(fallback.calls.conversions.length, 1)
+    assert.equal(results[0].success, true)
+    if (results[0].success) assert.equal(results[0].result.engine, 'ms-office')
+  })
+
+  test('emits progress events for converting and completed items', async () => {
+    const { logger } = makeLogger()
+    const { engine } = makeEngine()
+    const manager = new ConversionManager([engine], logger)
+    const events: BatchProgressEvent[] = []
+
+    await manager.convertBatch([makeRequest('first.docx')], 'libre-office', {
+      onProgress: (event) => events.push(event)
+    })
+
+    assert.equal(events.length, 2)
+    assert.equal(events[0].status, 'converting')
+    assert.equal(events[0].index, 0)
+    assert.equal(events[1].status, 'completed')
+    assert.equal(events[1].index, 0)
+    assert.equal(events[1].engine, 'libre-office')
+  })
+
+  test('marks remaining items cancelled when aborted mid-batch', async () => {
+    const { logger } = makeLogger()
+    const controller = new AbortController()
+    const requests = [
+      makeRequest('first.docx'),
+      makeRequest('second.docx'),
+      makeRequest('third.docx')
+    ]
+    const progressEvents: BatchProgressEvent[] = []
+    const { engine, calls } = makeEngine({
+      async convert(request) {
+        if (request.inputPath === requests[0].inputPath) {
+          controller.abort()
+        }
+        return {
+          inputPath: request.inputPath,
+          outputPath: path.join(
+            request.outputDirectory,
+            `${path.parse(request.inputPath).name}.pdf`
+          ),
+          engine: 'libre-office'
+        }
+      }
+    })
+    const manager = new ConversionManager([engine], logger)
+
+    const results = await manager.convertBatch(requests, 'libre-office', {
+      signal: controller.signal,
+      onProgress: (event) => progressEvents.push(event)
+    })
+
+    assert.deepEqual(calls.conversions, [requests[0]])
+    assert.equal(results[0].success, true)
+    assert.equal(results[1].success, false)
+    assert.equal(results[2].success, false)
+    if (!results[1].success) assert.equal(results[1].cancelled, true)
+    if (!results[2].success) assert.equal(results[2].cancelled, true)
+    assert.ok(progressEvents.some((event) => event.index === 1 && event.status === 'cancelled'))
+    assert.ok(progressEvents.some((event) => event.index === 2 && event.status === 'cancelled'))
+  })
+
+  test('getEngineStatuses reports availability and catches errors', async () => {
+    const { logger } = makeLogger()
+    const ok = makeEngine({ id: 'libre-office', available: true })
+    const broken = makeEngine({
+      id: 'ms-office',
+      availabilityError: new Error('Check failed')
+    })
+    const manager = new ConversionManager([ok.engine, broken.engine], logger)
+
+    const statuses = await manager.getEngineStatuses()
+    assert.deepEqual(statuses, [
+      { id: 'libre-office', available: true },
+      { id: 'ms-office', available: false }
+    ])
   })
 })
