@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { AppFilesIcon, CloseIcon, MaximizeIcon, MinimizeIcon, RestoreIcon } from './Icons'
+import { CloseIcon, ConverterLogoIcon, MaximizeIcon, MinimizeIcon, RestoreIcon } from './Icons'
 
 export function TitleBar(): React.JSX.Element {
   const isMac = window.api.platform === 'darwin'
@@ -36,7 +36,7 @@ export function TitleBar(): React.JSX.Element {
       }`}
     >
       <div className="flex items-center gap-2 text-[var(--text-primary)]">
-        <AppFilesIcon className="h-4 w-4 text-[var(--text-secondary)]" />
+        <ConverterLogoIcon className="h-4 w-4 text-[var(--accent)]" />
         <span className="text-[13px] font-semibold tracking-tight">File Converter</span>
       </div>
 
@@ -46,7 +46,7 @@ export function TitleBar(): React.JSX.Element {
             type="button"
             onClick={() => void window.api.windowControls.minimize()}
             aria-label="Minimize window"
-            className="flex h-7 w-9 items-center justify-center rounded-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+            className="btn-interactive flex h-7 w-9 items-center justify-center rounded-sm text-[var(--text-secondary)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]"
           >
             <MinimizeIcon />
           </button>
@@ -54,7 +54,7 @@ export function TitleBar(): React.JSX.Element {
             type="button"
             onClick={() => void window.api.windowControls.toggleMaximize()}
             aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
-            className="flex h-7 w-9 items-center justify-center rounded-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+            className="btn-interactive flex h-7 w-9 items-center justify-center rounded-sm text-[var(--text-secondary)] hover:bg-[var(--bg-interactive)] hover:text-[var(--text-primary)]"
           >
             {isMaximized ? <RestoreIcon /> : <MaximizeIcon />}
           </button>
@@ -62,7 +62,7 @@ export function TitleBar(): React.JSX.Element {
             type="button"
             onClick={() => void window.api.windowControls.close()}
             aria-label="Close window"
-            className="flex h-7 w-9 items-center justify-center rounded-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--status-error)] hover:text-white"
+            className="btn-interactive flex h-7 w-9 items-center justify-center rounded-sm text-[var(--text-secondary)] hover:bg-[var(--status-error)] hover:text-white"
           >
             <CloseIcon />
           </button>

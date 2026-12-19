@@ -2,21 +2,22 @@ interface IconProps {
   className?: string
 }
 
-export function AppFilesIcon({ className = 'h-4 w-4' }: IconProps): React.JSX.Element {
+export function ConverterLogoIcon({ className = 'h-4 w-4' }: IconProps): React.JSX.Element {
   return (
     <svg
       className={className}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M9 3h6l4 4v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
-      <path d="M15 3v4h4" />
-      <path d="M7 7H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1" />
+      <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7" />
+      <path d="M13 3v4h4" />
+      <path d="M11 12h9" />
+      <path d="M17 9l3 3-3 3" />
     </svg>
   )
 }
@@ -35,6 +36,63 @@ export function FilesStackIcon({ className = 'h-7 w-7' }: IconProps): React.JSX.
     >
       <rect x="8" y="3" width="12" height="14" rx="2" />
       <path d="M4 9v10a2 2 0 0 0 2 2h10" />
+    </svg>
+  )
+}
+
+export function UploadArrowIcon({ className = 'h-7 w-7' }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 4v12" />
+      <path d="M7.5 11.5L12 16l4.5-4.5" />
+      <path d="M5 20h14" />
+    </svg>
+  )
+}
+
+export function FileXIcon({ className = 'h-7 w-7' }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 3v5h5" />
+      <path d="M9.8 12.2l4.4 4.4" />
+      <path d="M14.2 12.2l-4.4 4.4" />
+    </svg>
+  )
+}
+
+export function SparkleIcon({ className = 'h-4 w-4' }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" />
+      <path d="M19 3v3M17.5 4.5h3" />
     </svg>
   )
 }
@@ -167,6 +225,40 @@ export function CloseIcon({ className = 'h-3.5 w-3.5' }: IconProps): React.JSX.E
   )
 }
 
+export function PlusIcon({ className = 'h-3.5 w-3.5' }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  )
+}
+
+export function CheckIcon({ className = 'h-3.5 w-3.5' }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
 export function MinimizeIcon({ className = 'h-3.5 w-3.5' }: IconProps): React.JSX.Element {
   return (
     <svg
@@ -216,20 +308,20 @@ export function RestoreIcon({ className = 'h-3 w-3' }: IconProps): React.JSX.Ele
   )
 }
 
-export function CheckCircleIcon({ className = 'h-4 w-4' }: IconProps): React.JSX.Element {
+export function AnimatedCheckCircleIcon({ className = 'h-4 w-4' }: IconProps): React.JSX.Element {
   return (
     <svg
       className={className}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
       <circle cx="12" cy="12" r="9" />
-      <path d="M8.5 12.2l2.3 2.3 4.7-4.9" />
+      <path className="checkmark-path" d="M8.5 12.2l2.3 2.3 4.7-4.9" />
     </svg>
   )
 }
