@@ -40,6 +40,9 @@ describe('ConversionManager integration with LibreOffice', () => {
 
   before(async () => {
     available = await engine.isAvailable()
+    if (!available && process.env.REQUIRE_LIBREOFFICE === '1') {
+      throw new Error('LibreOffice is required (REQUIRE_LIBREOFFICE=1) but was not found')
+    }
   })
 
   beforeEach(async () => {
