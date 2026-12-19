@@ -10,10 +10,12 @@ import {
   findDuplicateOutputNames,
   formatCompactPath,
   formatFileSize,
+  formatFooterStatus,
   getFormatBreakdown,
   getRetryableIndices,
   summarizeBatch
 } from './batchLifecycle'
+import { stepZoomPercent } from './settingsStorage'
 
 function makeItem(overrides: Partial<QueueItem> = {}): QueueItem {
   return {
@@ -191,11 +193,101 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
       deriveConversionState(merged, { isConverting: false, batchError: null, hasRunBatch: true }),
       'completed'
     )
-    const summary = summarizeBatch(merged, 'auto')
+    const summary = summarizeBatch(merged)
     assert.equal(summary.succeeded, 3)
     assert.equal(summary.failed, 0)
     assert.equal(summary.cancelled, 0)
+    assert.equal(summary.totalSizeBytes, 3072)
     assert.deepEqual(summary.enginesUsed.sort(), ['libre-office', 'ms-office'])
+  })
+})
+
+describe('footer status and zoom helpers', () => {
+  test('formats meaningful engine and batch status messages', () => {
+    const engines = [
+      { id: 'libre-office' as const, available: false },
+      { id: 'ms-office' as const, available: true }
+    ]
+
+    assert.deepEqual(
+      formatFooterStatus('idle', {
+        total: 0,
+        activeCompleted: 0,
+        activeTotal: 0,
+        succeeded: 0,
+        failed: 0,
+        cancelled: 0,
+        enginePreference: 'auto',
+        engineStatuses: engines
+      }),
+      { label: 'Ready · Microsoft Office', tone: 'success' }
+    )
+
+    assert.deepEqual(
+      formatFooterStatus('idle', {
+        total: 0,
+        activeCompleted: 0,
+        activeTotal: 0,
+        succeeded: 0,
+        failed: 0,
+        cancelled: 0,
+        enginePreference: 'libre-office',
+        engineStatuses: engines
+      }),
+      { label: 'LibreOffice unavailable', tone: 'warning' }
+    )
+
+    assert.deepEqual(
+      formatFooterStatus('idle', {
+        total: 0,
+        activeCompleted: 0,
+        activeTotal: 0,
+        succeeded: 0,
+        failed: 0,
+        cancelled: 0,
+        enginePreference: 'auto',
+        engineStatuses: [
+          { id: 'libre-office', available: false },
+          { id: 'ms-office', available: false }
+        ]
+      }),
+      { label: 'No conversion engine detected', tone: 'warning' }
+    )
+
+    assert.deepEqual(
+      formatFooterStatus('ready', {
+        total: 3,
+        activeCompleted: 0,
+        activeTotal: 0,
+        succeeded: 0,
+        failed: 0,
+        cancelled: 0,
+        enginePreference: 'auto',
+        engineStatuses: engines
+      }),
+      { label: '3 files queued · Microsoft Office', tone: 'success' }
+    )
+
+    assert.deepEqual(
+      formatFooterStatus('converting', {
+        total: 4,
+        activeCompleted: 2,
+        activeTotal: 4,
+        succeeded: 2,
+        failed: 0,
+        cancelled: 0,
+        enginePreference: 'auto',
+        engineStatuses: engines
+      }),
+      { label: 'Converting 2 of 4', tone: 'accent' }
+    )
+  })
+
+  test('steps zoom levels within configured bounds', () => {
+    assert.equal(stepZoomPercent(100, 'in'), 110)
+    assert.equal(stepZoomPercent(100, 'out'), 90)
+    assert.equal(stepZoomPercent(125, 'in'), 125)
+    assert.equal(stepZoomPercent(85, 'out'), 85)
   })
 })
 
