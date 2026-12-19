@@ -191,11 +191,127 @@ describe('ConversionManager.convertBatch', () => {
     const manager = new ConversionManager([engine], logger)
     const requests = [makeRequest('report.docx'), makeRequest('report.pptx')]
 
-    await assert.rejects(manager.convertBatch(requests), /Duplicate output destination/)
+    const results = await manager.convertBatch(requests)
 
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [false, false]
+    )
+    for (const [index, item] of results.entries()) {
+      assert.equal(item.success, false)
+      if (!item.success) {
+        assert.equal(item.request, requests[index])
+        assert.match(item.error, /Duplicate output destination/)
+      }
+    }
     assert.equal(calls.availability, 0)
     assert.equal(calls.conversions.length, 0)
     assert.ok(events.some(({ event }) => event === 'batch.duplicate_destination'))
+  })
+
+  test('rejects all conflicting requests while converting unrelated items', async () => {
+    const { logger, events } = makeLogger()
+    const { engine, calls } = makeEngine()
+    const manager = new ConversionManager([engine], logger)
+    const requests = [
+      makeRequest('report.docx'),
+      makeRequest('unique.docx'),
+      makeRequest('report.pptx')
+    ]
+
+    const results = await manager.convertBatch(requests)
+
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [false, true, false]
+    )
+    assert.match(results[0].success ? '' : results[0].error, /Duplicate output destination/)
+    assert.match(results[2].success ? '' : results[2].error, /Duplicate output destination/)
+    assert.deepEqual(calls.conversions, [requests[1]])
+    assert.ok(
+      events.some(
+        ({ event, context }) =>
+          event === 'batch.completed' && context?.succeeded === 1 && context?.failed === 2
+      )
+    )
+  })
+
+  test('detects case-insensitive filename collisions when enabled', async () => {
+    const { logger } = makeLogger()
+    const { engine, calls } = makeEngine()
+    const manager = new ConversionManager([engine], logger, { caseInsensitivePaths: true })
+    const requests = [
+      makeRequest('Report.docx'),
+      makeRequest('unique.docx'),
+      makeRequest('report.pptx')
+    ]
+
+    const results = await manager.convertBatch(requests)
+
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [false, true, false]
+    )
+    assert.match(results[0].success ? '' : results[0].error, /Duplicate output destination/)
+    assert.match(results[2].success ? '' : results[2].error, /Duplicate output destination/)
+    assert.deepEqual(calls.conversions, [requests[1]])
+  })
+
+  test('detects case-insensitive output directory collisions when enabled', async () => {
+    const { logger } = makeLogger()
+    const { engine, calls } = makeEngine()
+    const manager = new ConversionManager([engine], logger, { caseInsensitivePaths: true })
+    const requests = [
+      makeRequest('report.docx', path.resolve('Output')),
+      makeRequest('report.pptx', path.resolve('output'))
+    ]
+
+    const results = await manager.convertBatch(requests)
+
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [false, false]
+    )
+    assert.equal(calls.availability, 0)
+    assert.equal(calls.conversions.length, 0)
+  })
+
+  test('allows differently cased destinations when paths are case-sensitive', async () => {
+    const { logger } = makeLogger()
+    const { engine, calls } = makeEngine()
+    const manager = new ConversionManager([engine], logger, { caseInsensitivePaths: false })
+    const requests = [makeRequest('Report.docx'), makeRequest('report.docx')]
+
+    const results = await manager.convertBatch(requests)
+
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [true, true]
+    )
+    assert.equal(calls.conversions.length, 2)
+  })
+
+  test('preserves duplicate errors alongside unavailable engine errors', async () => {
+    const { logger } = makeLogger()
+    const { engine, calls } = makeEngine({ available: false })
+    const manager = new ConversionManager([engine], logger)
+    const requests = [
+      makeRequest('report.docx'),
+      makeRequest('unique.docx'),
+      makeRequest('report.pptx')
+    ]
+
+    const results = await manager.convertBatch(requests)
+
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [false, false, false]
+    )
+    assert.match(results[0].success ? '' : results[0].error, /Duplicate output destination/)
+    assert.match(results[1].success ? '' : results[1].error, /unavailable or not registered/)
+    assert.match(results[2].success ? '' : results[2].error, /Duplicate output destination/)
+    assert.equal(calls.availability, 1)
+    assert.equal(calls.conversions.length, 0)
   })
 
   test('returns failures for every request if the preferred engine is not registered', async () => {
