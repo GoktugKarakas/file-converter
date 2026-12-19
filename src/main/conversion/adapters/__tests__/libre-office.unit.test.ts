@@ -130,10 +130,9 @@ describe('LibreOfficeEngine executable caching', () => {
     })
 
     assert.equal(await engine.isAvailable(), true)
-    await assert.rejects(
-      engine.convert({ inputPath, outputDirectory, targetFormat: 'pdf' }),
-      { code: 'ENOENT' }
-    )
+    await assert.rejects(engine.convert({ inputPath, outputDirectory, targetFormat: 'pdf' }), {
+      code: 'ENOENT'
+    })
     assert.equal(await engine.isAvailable(), true)
     assert.equal(findCalls, 2)
   })
