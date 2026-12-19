@@ -5,10 +5,11 @@ import type {
   ConversionRequest,
   ConversionState,
   EnginePreference,
+  EngineStatus,
   FileMetadata,
   TargetFormat
 } from '../../../shared/conversion'
-import type { BatchSummary, QueueItem, SourceFilter } from '../types/ui'
+import type { BatchSummary, DropZoneFeedback, QueueItem } from '../types/ui'
 import {
   applyBatchResultsToQueue,
   classifyIncomingFiles,
@@ -16,13 +17,14 @@ import {
   findDuplicateOutputNames,
   getFormatBreakdown,
   getRetryableIndices,
-  matchesSourceFilter,
+  resolveEffectiveEngine,
   summarizeBatch
 } from '../utils/batchLifecycle'
 
 export interface UseConversionBatchOptions {
   preferredEngine: EnginePreference
   defaultOutputDirectory: string
+  engineStatuses: readonly EngineStatus[]
 }
 
 export interface UseConversionBatchResult {
@@ -31,9 +33,11 @@ export interface UseConversionBatchResult {
   summary: BatchSummary
   formatBreakdown: string[]
   duplicateIds: Set<string>
+  selectedIds: Set<string>
+  removingIds: Set<string>
   retryableCount: number
+  hasAvailableEngine: boolean
   enginePreference: EnginePreference
-  sourceFilter: SourceFilter
   targetFormat: TargetFormat
   outputDirectory: string
   isConverting: boolean
@@ -42,18 +46,22 @@ export interface UseConversionBatchResult {
   hasRunBatch: boolean
   batchError: string | null
   notice: string | null
+  dropFeedback: DropZoneFeedback
   activeRunTotal: number
   activeRunCompleted: number
   setEnginePreference: (engine: EnginePreference) => void
-  setSourceFilter: (filter: SourceFilter) => void
   setTargetFormat: (format: TargetFormat) => void
   setOutputDirectory: (directory: string) => void
   dismissNotice: () => void
+  toggleSelectItem: (id: string) => void
+  selectAllItems: () => void
+  clearSelection: () => void
   addFilesFromPicker: () => Promise<void>
   addFilesFromDrop: (fileList: FileList) => Promise<void>
   chooseOutputDirectory: () => Promise<void>
   openOutputFolder: () => Promise<void>
   removeItem: (id: string) => void
+  removeSelectedItems: () => void
   clearQueue: () => void
   startConversion: () => Promise<void>
   retryFailed: () => Promise<void>
@@ -75,8 +83,9 @@ function createQueueItem(file: FileMetadata): QueueItem {
 
 export function useConversionBatch(options: UseConversionBatchOptions): UseConversionBatchResult {
   const [items, setItems] = useState<QueueItem[]>([])
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [removingIds, setRemovingIds] = useState<Set<string>>(() => new Set())
   const [engineOverride, setEngineOverride] = useState<EnginePreference | null>(null)
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('auto')
   const [targetFormat, setTargetFormat] = useState<TargetFormat>('pdf')
   const [outputOverride, setOutputOverride] = useState<string | null>(null)
 
@@ -86,14 +95,42 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const [hasRunBatch, setHasRunBatch] = useState(false)
   const [batchError, setBatchError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [dropFeedback, setDropFeedback] = useState<DropZoneFeedback>(null)
   const [activeRunTotal, setActiveRunTotal] = useState(0)
   const [activeRunCompleted, setActiveRunCompleted] = useState(0)
 
   const submittedIndicesRef = useRef<number[]>([])
   const completedInRunRef = useRef<Set<number>>(new Set())
+  const feedbackTimerRef = useRef<number | null>(null)
+  const removalTimersRef = useRef<number[]>([])
 
   const enginePreference = engineOverride ?? options.preferredEngine
   const outputDirectory = outputOverride ?? options.defaultOutputDirectory
+
+  const showDropFeedback = useCallback((next: DropZoneFeedback, durationMs: number): void => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current)
+    }
+    setDropFeedback(next)
+    if (next !== null) {
+      feedbackTimerRef.current = window.setTimeout(() => {
+        setDropFeedback(null)
+        feedbackTimerRef.current = null
+      }, durationMs)
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current)
+      }
+      for (const timer of removalTimersRef.current) {
+        window.clearTimeout(timer)
+      }
+      removalTimersRef.current = []
+    }
+  }, [])
 
   useEffect(() => {
     const unsubscribe = window.api.onConversionProgress((event: BatchProgressEvent) => {
@@ -159,11 +196,19 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       }
       setNotice(noticeParts.length > 0 ? noticeParts.join(' · ') : null)
 
-      if (classification.accepted.length === 0) return
+      if (classification.accepted.length === 0) {
+        if (classification.unsupported.length > 0) {
+          showDropFeedback({ kind: 'invalid', message: 'Invalid file type' }, 2000)
+        }
+        return
+      }
 
       const newItems = classification.accepted.map(createQueueItem)
+      showDropFeedback({ kind: 'added', count: newItems.length }, 1800)
+
       if (shouldResetPreviousRun) {
         setItems(newItems)
+        setSelectedIds(new Set())
         setHasRunBatch(false)
         setBatchError(null)
       } else {
@@ -171,7 +216,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         setBatchError(null)
       }
     },
-    [hasRunBatch, isConverting, items]
+    [hasRunBatch, isConverting, items, showDropFeedback]
   )
 
   const addFilesFromPicker = useCallback(async (): Promise<void> => {
@@ -204,6 +249,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
 
       if (paths.length === 0) {
         setNotice('Could not read dropped file paths. Please use the file picker.')
+        showDropFeedback({ kind: 'invalid', message: 'Could not read file path' }, 2000)
         return
       }
 
@@ -211,6 +257,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         const metadata = await window.api.inspectFiles(paths)
         if (metadata.length === 0) {
           setNotice('No valid files found. Folders are not supported.')
+          showDropFeedback({ kind: 'invalid', message: 'Folders are not supported' }, 2000)
           return
         }
         const skippedFolders = paths.length - metadata.length
@@ -226,7 +273,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         setBatchError(err instanceof Error ? err.message : String(err))
       }
     },
-    [appendFiles, isConverting]
+    [appendFiles, isConverting, showDropFeedback]
   )
 
   const chooseOutputDirectory = useCallback(async (): Promise<void> => {
@@ -251,28 +298,83 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     }
   }, [outputDirectory])
 
-  const removeItem = useCallback(
-    (id: string): void => {
-      if (isConverting) return
-      setItems((previous) => {
-        const next = previous.filter((item) => item.id !== id)
-        if (next.length === 0) {
-          setHasRunBatch(false)
-          setBatchError(null)
-          setNotice(null)
-        }
+  const animateRemoveIds = useCallback(
+    (ids: string[]): void => {
+      if (isConverting || ids.length === 0) return
+
+      const idSet = new Set(ids)
+      setRemovingIds((previous) => {
+        const next = new Set(previous)
+        for (const id of ids) next.add(id)
         return next
       })
+      setSelectedIds((previous) => {
+        const next = new Set(previous)
+        for (const id of ids) next.delete(id)
+        return next
+      })
+
+      const timer = window.setTimeout(() => {
+        removalTimersRef.current = removalTimersRef.current.filter((entry) => entry !== timer)
+        setRemovingIds((previous) => {
+          const next = new Set(previous)
+          for (const id of ids) next.delete(id)
+          return next
+        })
+        setItems((previous) => {
+          const next = previous.filter((item) => !idSet.has(item.id))
+          if (next.length === 0) {
+            setHasRunBatch(false)
+            setBatchError(null)
+            setNotice(null)
+          }
+          return next
+        })
+      }, 150)
+
+      removalTimersRef.current.push(timer)
     },
     [isConverting]
   )
 
+  const removeItem = useCallback(
+    (id: string): void => {
+      animateRemoveIds([id])
+    },
+    [animateRemoveIds]
+  )
+
+  const removeSelectedItems = useCallback((): void => {
+    if (selectedIds.size === 0) return
+    animateRemoveIds(Array.from(selectedIds))
+  }, [animateRemoveIds, selectedIds])
+
+  const toggleSelectItem = useCallback((id: string): void => {
+    setSelectedIds((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const selectAllItems = useCallback((): void => {
+    setSelectedIds(new Set(items.map((item) => item.id)))
+  }, [items])
+
+  const clearSelection = useCallback((): void => {
+    setSelectedIds((previous) => (previous.size === 0 ? previous : new Set()))
+  }, [])
+
   const clearQueue = useCallback((): void => {
     if (isConverting) return
     setItems([])
+    setSelectedIds(new Set())
+    setRemovingIds(new Set())
     setHasRunBatch(false)
     setBatchError(null)
     setNotice(null)
+    setDropFeedback(null)
     setActiveRunTotal(0)
     setActiveRunCompleted(0)
   }, [isConverting])
@@ -290,6 +392,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       submittedIndicesRef.current = indices
       completedInRunRef.current = new Set()
 
+      setSelectedIds(new Set())
       setActiveRunTotal(indices.length)
       setActiveRunCompleted(0)
       setIsConverting(true)
@@ -331,18 +434,10 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   )
 
   const startConversion = useCallback(async (): Promise<void> => {
-    const eligibleIndices: number[] = []
-    for (let i = 0; i < items.length; i++) {
-      if (matchesSourceFilter(items[i], sourceFilter)) {
-        eligibleIndices.push(i)
-      }
-    }
-    if (eligibleIndices.length === 0) {
-      setNotice('No files in the queue match the selected source format filter.')
-      return
-    }
-    await runBatchForIndices(eligibleIndices, false)
-  }, [items, runBatchForIndices, sourceFilter])
+    if (items.length === 0) return
+    const allIndices = items.map((_item, idx) => idx)
+    await runBatchForIndices(allIndices, false)
+  }, [items, runBatchForIndices])
 
   const retryFailed = useCallback(async (): Promise<void> => {
     const retryIndices = getRetryableIndices(items)
@@ -365,7 +460,12 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     [batchError, hasRunBatch, isConverting, items]
   )
 
-  const summary = useMemo(() => summarizeBatch(items, sourceFilter), [items, sourceFilter])
+  const hasAvailableEngine = useMemo(
+    () => resolveEffectiveEngine(enginePreference, options.engineStatuses).available,
+    [enginePreference, options.engineStatuses]
+  )
+
+  const summary = useMemo(() => summarizeBatch(items), [items])
   const formatBreakdown = useMemo(() => getFormatBreakdown(items), [items])
   const duplicateIds = useMemo(() => findDuplicateOutputNames(items), [items])
   const retryableCount = useMemo(() => getRetryableIndices(items).length, [items])
@@ -388,9 +488,11 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     summary,
     formatBreakdown,
     duplicateIds,
+    selectedIds,
+    removingIds,
     retryableCount,
+    hasAvailableEngine,
     enginePreference,
-    sourceFilter,
     targetFormat,
     outputDirectory,
     isConverting,
@@ -399,18 +501,22 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     hasRunBatch,
     batchError,
     notice,
+    dropFeedback,
     activeRunTotal,
     activeRunCompleted,
     setEnginePreference,
-    setSourceFilter,
     setTargetFormat,
     setOutputDirectory,
     dismissNotice,
+    toggleSelectItem,
+    selectAllItems,
+    clearSelection,
     addFilesFromPicker,
     addFilesFromDrop,
     chooseOutputDirectory,
     openOutputFolder,
     removeItem,
+    removeSelectedItems,
     clearQueue,
     startConversion,
     retryFailed,
