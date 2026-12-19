@@ -2,10 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 
-import type { ConversionEngine } from '../types'
+import type { ConversionEngine, ConvertOptions } from '../types'
 import { findLibreOfficeExecutable } from '../utils/libre-officeDiscovery'
 import { validateConversionRequest } from '../utils/fileValidation'
-import { formatProcessOutput, runProcess, type ProcessResult } from '../utils/processRunner'
+import {
+  ProcessAbortedError,
+  formatProcessOutput,
+  runProcess,
+  type ProcessResult
+} from '../utils/processRunner'
 import { publishOutput } from '../utils/outputPublishing'
 import type { Logger } from '../../../shared/logger'
 
@@ -109,13 +114,20 @@ export class LibreOfficeEngine implements ConversionEngine {
     return (targets as readonly SupportedFormat[]).includes(target)
   }
 
-  async convert(request: ConversionRequest): Promise<ConversionResult> {
+  async convert(request: ConversionRequest, options?: ConvertOptions): Promise<ConversionResult> {
+    if (options?.signal?.aborted) {
+      throw new ProcessAbortedError()
+    }
+
     const outputPath = await validateConversionRequest(request, (source, target) =>
       this.supports(source, target)
     )
     this.logger.info('conversion.started', { engine: this.id, targetFormat: request.targetFormat })
 
     const executable = await this.getExecutablePath()
+    if (options?.signal?.aborted) {
+      throw new ProcessAbortedError()
+    }
     const workspace = await mkdtemp(path.join(path.resolve(request.outputDirectory), '.converter-'))
 
     try {
@@ -125,7 +137,8 @@ export class LibreOfficeEngine implements ConversionEngine {
       let processResult: ProcessResult
       try {
         processResult = await this.executeProcess(executable, args, {
-          timeoutMs: 120_000
+          timeoutMs: 120_000,
+          signal: options?.signal
         })
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -134,6 +147,10 @@ export class LibreOfficeEngine implements ConversionEngine {
         throw err
       }
       this.logger.debug('conversion.process.completed', { engine: this.id })
+
+      if (options?.signal?.aborted) {
+        throw new ProcessAbortedError()
+      }
 
       try {
         await publishOutput(tempOutputPath, outputPath)

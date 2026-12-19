@@ -1,14 +1,19 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import type { ConversionEngine } from '../types'
+import type { ConversionEngine, ConvertOptions } from '../types'
 import {
   findMsOfficeAvailability,
   type MsOfficeApp,
   type MsOfficeAvailability
 } from '../utils/ms-officeDiscovery'
 import { validateConversionRequest } from '../utils/fileValidation'
-import { formatProcessOutput, runProcess, type ProcessResult } from '../utils/processRunner'
+import {
+  ProcessAbortedError,
+  formatProcessOutput,
+  runProcess,
+  type ProcessResult
+} from '../utils/processRunner'
 import { publishOutput } from '../utils/outputPublishing'
 import type { Logger } from '../../../shared/logger'
 
@@ -217,13 +222,20 @@ export class MsOfficeEngine implements ConversionEngine {
     return true
   }
 
-  async convert(request: ConversionRequest): Promise<ConversionResult> {
+  async convert(request: ConversionRequest, options?: ConvertOptions): Promise<ConversionResult> {
+    if (options?.signal?.aborted) {
+      throw new ProcessAbortedError()
+    }
+
     const outputPath = await validateConversionRequest(request, (source, target) =>
       this.supports(source, target)
     )
     this.logger.info('conversion.started', { engine: this.id, targetFormat: request.targetFormat })
 
     const availability = await this.getAvailability()
+    if (options?.signal?.aborted) {
+      throw new ProcessAbortedError()
+    }
     const sourceFormat = path
       .extname(request.inputPath)
       .slice(1)
@@ -256,7 +268,8 @@ export class MsOfficeEngine implements ConversionEngine {
       let processResult: ProcessResult
       try {
         processResult = await this.executeProcess(availability.powershellPath, args, {
-          timeoutMs: 120_000
+          timeoutMs: 120_000,
+          signal: options?.signal
         })
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -265,6 +278,10 @@ export class MsOfficeEngine implements ConversionEngine {
         throw err
       }
       this.logger.debug('conversion.process.completed', { engine: this.id })
+
+      if (options?.signal?.aborted) {
+        throw new ProcessAbortedError()
+      }
 
       try {
         await publishOutput(tempOutputPath, outputPath)
