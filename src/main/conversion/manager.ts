@@ -2,10 +2,22 @@ import path from 'node:path'
 
 import type { Logger } from '../../shared/logger'
 import type { ConversionEngine } from './types'
-import type { ConversionRequest, BatchItemResult } from '../../shared/conversion'
+import { isAbortError } from './utils/processRunner'
+import type {
+  BatchItemResult,
+  BatchProgressEvent,
+  ConversionRequest,
+  EngineId,
+  EngineStatus
+} from '../../shared/conversion'
 
 export interface ConversionManagerOptions {
   caseInsensitivePaths?: boolean
+}
+
+export interface ConvertBatchOptions {
+  signal?: AbortSignal
+  onProgress?: (event: BatchProgressEvent) => void
 }
 
 export class ConversionManager {
@@ -36,7 +48,44 @@ export class ConversionManager {
     return this.engines.find((engine) => engine.id === id)
   }
 
+  private async isEngineAvailable(engine: ConversionEngine): Promise<boolean> {
+    try {
+      const available = await engine.isAvailable()
+      if (!available) {
+        this.logger.warn('engine.unavailable', { engineId: engine.id })
+      }
+      return available
+    } catch (err) {
+      this.logger.error('engine.availability_check_failed', {
+        engineId: engine.id,
+        error: err instanceof Error ? err.message : String(err)
+      })
+      return false
+    }
+  }
+
+  async getEngineStatuses(): Promise<EngineStatus[]> {
+    const statuses: EngineStatus[] = []
+    for (const engine of this.engines) {
+      statuses.push({
+        id: engine.id as EngineId,
+        available: await this.isEngineAvailable(engine)
+      })
+    }
+    return statuses
+  }
+
   private async selectEngine(preferredEngineId: string): Promise<ConversionEngine | undefined> {
+    if (preferredEngineId === 'auto') {
+      for (const engine of this.engines) {
+        if (await this.isEngineAvailable(engine)) {
+          return engine
+        }
+      }
+      this.logger.warn('engine.unavailable', { engineId: 'auto' })
+      return undefined
+    }
+
     const engine = this.getEngine(preferredEngineId)
 
     if (!engine) {
@@ -44,29 +93,19 @@ export class ConversionManager {
       return undefined
     }
 
-    try {
-      if (!(await engine.isAvailable())) {
-        this.logger.warn('engine.unavailable', { engineId: preferredEngineId })
-        return undefined
-      }
-    } catch (err) {
-      this.logger.error('engine.availability_check_failed', {
-        engineId: preferredEngineId,
-        error: err instanceof Error ? err.message : String(err)
-      })
-      return undefined
-    }
-    return engine
+    return (await this.isEngineAvailable(engine)) ? engine : undefined
   }
 
   async convertBatch(
     requests: ConversionRequest[],
-    preferredEngineId: string = 'libre-office'
+    preferredEngineId: string = 'libre-office',
+    options: ConvertBatchOptions = {}
   ): Promise<BatchItemResult[]> {
     if (requests.length === 0) {
       return []
     }
 
+    const { signal, onProgress } = options
     const resolvedOutputs = requests.map((request) => this.resolveOutputPath(request))
     const destinationCounts = new Map<string, number>()
 
@@ -91,10 +130,17 @@ export class ConversionManager {
 
     if (conflictingIndices.size === requests.length) {
       for (let i = 0; i < requests.length; i++) {
+        const error = `Duplicate output destination: ${resolvedOutputs[i]}`
         results.push({
           success: false,
           request: requests[i],
-          error: `Duplicate output destination: ${resolvedOutputs[i]}`
+          error
+        })
+        onProgress?.({
+          index: i,
+          inputPath: requests[i].inputPath,
+          status: 'failed',
+          error
         })
       }
       return results
@@ -103,12 +149,21 @@ export class ConversionManager {
     const engine = await this.selectEngine(preferredEngineId)
     if (!engine) {
       for (let i = 0; i < requests.length; i++) {
+        const error = conflictingIndices.has(i)
+          ? `Duplicate output destination: ${resolvedOutputs[i]}`
+          : preferredEngineId === 'auto'
+            ? 'No supported conversion engine is available on this system'
+            : `Engine '${preferredEngineId}' is unavailable or not registered`
         results.push({
           request: requests[i],
           success: false,
-          error: conflictingIndices.has(i)
-            ? `Duplicate output destination: ${resolvedOutputs[i]}`
-            : `Engine '${preferredEngineId}' is unavailable or not registered`
+          error
+        })
+        onProgress?.({
+          index: i,
+          inputPath: requests[i].inputPath,
+          status: 'failed',
+          error
         })
       }
       return results
@@ -121,14 +176,44 @@ export class ConversionManager {
 
     for (let i = 0; i < requests.length; i++) {
       const request = requests[i]
-      if (conflictingIndices.has(i)) {
+      if (signal?.aborted) {
+        const error = 'Conversion cancelled'
         results.push({
           success: false,
           request,
-          error: `Duplicate output destination: ${resolvedOutputs[i]}`
+          error,
+          cancelled: true
+        })
+        onProgress?.({
+          index: i,
+          inputPath: request.inputPath,
+          status: 'cancelled',
+          error
         })
         continue
       }
+
+      if (conflictingIndices.has(i)) {
+        const error = `Duplicate output destination: ${resolvedOutputs[i]}`
+        results.push({
+          success: false,
+          request,
+          error
+        })
+        onProgress?.({
+          index: i,
+          inputPath: request.inputPath,
+          status: 'failed',
+          error
+        })
+        continue
+      }
+
+      onProgress?.({
+        index: i,
+        inputPath: request.inputPath,
+        status: 'converting'
+      })
 
       try {
         const sourceFormat = path.extname(request.inputPath).slice(1).toLowerCase()
@@ -136,12 +221,36 @@ export class ConversionManager {
           throw new Error(`Unsupported conversion: ${sourceFormat} to ${request.targetFormat}`)
         }
 
-        const result = await engine.convert(request)
+        const result = await engine.convert(request, { signal })
         results.push({
           success: true,
           result
         })
+        onProgress?.({
+          index: i,
+          inputPath: request.inputPath,
+          status: 'completed',
+          outputPath: result.outputPath,
+          engine: result.engine
+        })
       } catch (err) {
+        if (isAbortError(err) || signal?.aborted) {
+          const error = 'Conversion cancelled'
+          results.push({
+            success: false,
+            request,
+            error,
+            cancelled: true
+          })
+          onProgress?.({
+            index: i,
+            inputPath: request.inputPath,
+            status: 'cancelled',
+            error
+          })
+          continue
+        }
+
         const error = err instanceof Error ? err.message : String(err)
 
         this.logger.error('batch.item_failed', {
@@ -153,6 +262,12 @@ export class ConversionManager {
         results.push({
           success: false,
           request,
+          error
+        })
+        onProgress?.({
+          index: i,
+          inputPath: request.inputPath,
+          status: 'failed',
           error
         })
       }
