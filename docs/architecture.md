@@ -2,343 +2,146 @@
 
 ## 1. Overview
 
-File converter is a electron based application, it aims to convert files to different formats using multiple engines.
+File Converter is an Electron desktop application that converts local office documents (`.docx`, `.pptx`, `.xlsx`) to `.pdf` using external conversion engines (`LibreOffice` or `Microsoft Office` on Windows).
 
-Current implementation supports Docx,Pptx,Xlsx files to pdf using Libre office.
+The application is organized into four layers:
 
-Application is organize into three layers:
-
-- Main Process: Manages application lifecycle, cross-platform interactions, and backend logic.
-
-- Preload: Consists an API for letting renderer and main process communicate.
-
-- Renderer: Frontend layer using React and Tailwind.
-
-Shared TypeScript interfaces define contracts for application wide components
-
-Responsibility of each adapter engine is to handle conversions
-
-Intended responsibility of manager is to handle batch conversions
+- **Shared (`src/shared/`):** Pure TypeScript contracts, validation helpers, and default settings with zero Node or Electron imports.
+- **Main Process (`src/main/`):** Application lifecycle, IPC validation/handlers, persistent `SettingsStore`, `ConversionManager`, engine adapters, and OS utilities.
+- **Preload (`src/preload/`):** Sandboxed `contextBridge` API exposing strictly typed capabilities to the renderer.
+- **Renderer (`src/renderer/src/`):** React 19 + Tailwind CSS v4 interface managing the batch lifecycle (`idle` → `ready` → `converting` → `completed` / `partial` / `failed`), queue selection, live progress, settings drawer, and keybind customization modal.
 
 ## 2. High-Level Architecture
 
-The application separates user interface and backend operations using Electron's process architecture.
-
-### **Renderer**
-
-The renderer uses React + Tailwind to provide user interface. It request information through the API exposed by preload.
-
-### **Preload**
-
-The preload exposes selected capabilities to renderer and ipcRenderer using contextBridge.
-
-### **Main Process**
-
-The main process manages, application lifecycle and handles operating system specific capabilities.
-
-It contains conversion system, including:
-
-- Conversion Engines
-- Shared Utilities
-- Conversion manager
-
-### **Communication**
-
-Communication between renderer and main process fallows this:
-
-1. Renderer calls an exposed API method.
-2. Preload forwards request trough IPC.
-3. A handler in the main process performs the operation.
-4. The result is returned through the same sequence.
-
-Currently IPC integration is empty.
-
 ```mermaid
 flowchart TD
-    R["Renderer (React)"]
-    P["Preload API"]
-    IPC["Main IPC Handlers"]
-    M["Conversion Manager (planned)"]
-    E["ConversionEngine Interface"]
-    LO["LibreOffice Engine"]
-    MS["MS Office Engine (planned)"]
-    U["Conversion Utilities"]
-    S["Shared Contracts"]
+    UI["React Renderer (src/renderer)"]
+    PRE["Preload Bridge (src/preload)"]
+    IPC_F["IPC: files"]
+    IPC_C["IPC: conversions"]
+    IPC_S["IPC: settings"]
+    IPC_W["IPC: window / app"]
+    SET["SettingsStore (userData/settings.json)"]
+    MAN["ConversionManager"]
+    LO["LibreOfficeEngine"]
+    MS["MsOfficeEngine (Windows)"]
+    UTIL["Shared Conversion Utilities"]
+    SHARED["Shared Contracts (src/shared)"]
 
-    R -->|"API calls"| P
-    P -->|"IPC requests"| IPC
-    IPC -.->|"Future conversion requests"| M
-    M -.->|"Selects and invokes"| E
-    LO -.->|"Implements"| E
-    MS -.->|"Will implement"| E
-    LO -->|"Uses"| U
-    E -->|"Uses types"| S
-    R -->|"Uses types"| S
-
-    classDef planned stroke-dasharray: 5 5
-    class M,MS planned
+    UI -->|"window.api"| PRE
+    PRE --> IPC_F
+    PRE --> IPC_C
+    PRE --> IPC_S
+    PRE --> IPC_W
+    IPC_S --> SET
+    IPC_C --> MAN
+    MAN --> LO
+    MAN --> MS
+    LO --> UTIL
+    MS --> UTIL
+    UI -.->|"types"| SHARED
+    MAN -.->|"types"| SHARED
+    SET -.->|"types & sanitize"| SHARED
 ```
+
+### Communication Flow
+
+1. Renderer invokes a typed method on `window.api`.
+2. Preload forwards the call over `ipcRenderer.invoke` (or subscribes to `ipcRenderer.on` with an unsubscribe cleanup function).
+3. Main process IPC handlers validate inputs before calling backend services or managers.
+4. Results (and live `conversions:progress` / `window:maximize-changed` events) flow back through preload.
 
 ## 3. Component Responsibilities
 
-### 3.1 Conversion Manager (Planned)
+### 3.1 Conversion Manager (`src/main/conversion/manager.ts`)
 
-The conversion manager is responsible for orchestrating conversion requests without performing file conversions itself.
+Orchestrates conversion batches without implementing engine-specific logic:
 
-Its responsibilities include:
+- Resolves engine availability (`getEngineStatuses()`) and selects the effective engine (`'auto'` tries registered engines in order: `libre-office`, then `ms-office`; explicit IDs select that engine directly).
+- Detects batch-level output destination conflicts before running conversions (**reject-all-conflicting**, see [ADR-002](decisions/002-batch-output-collisions.md)).
+- Executes non-conflicting requests sequentially under a **best-effort policy** ([ADR-001](decisions/001-batch-failure-policy.md)).
+- Emits per-item `BatchProgressEvent` callbacks (`converting`, `completed`, `failed`, `cancelled`).
+- Propagates `AbortSignal` cancellation to the active engine and marks remaining pending requests as `cancelled: true`.
+- Aggregates and returns individual `BatchItemResult` records.
 
-- Selecting eligible conversion engines based on availability, format compatibility, and user preferences.
-- Coordinating batches of independent conversion requests.
-- Detecting and resolving batch-level output conflicts.
-- Applying the best-effort batch execution policy.
-- Aggregating individual conversion outcomes into a batch result.
-- Reporting engine selection and fallback information to the calling layer.
+### 3.2 Conversion Engines (`src/main/conversion/adapters/`)
 
-The manager delegates individual conversions to engines through the `ConversionEngine` interface.
+Both adapters implement `ConversionEngine` (`id`, `isAvailable()`, `supports(source, target)`, `convert(request, options?)`) and remain usable independently of the manager:
 
-It must not implement engine-specific conversion logic, manage engine-owned temporary resources, or directly communicate with the user interface.
+- **`LibreOfficeEngine` (`libre-office.ts`):** Discovers `soffice.com` / `soffice` / `libreoffice`, creates an isolated temp workspace and user profile inside `outputDirectory`, invokes headless LibreOffice with `--convert-to pdf`, verifies and publishes the output, and removes the temp workspace in `finally`.
+- **`MsOfficeEngine` (`ms-office.ts`):** Windows-only adapter that probes COM `LocalServer32` registrations via PowerShell, generates a parameterized PowerShell script in a temp workspace inside `outputDirectory` (avoiding path interpolation and handling spaces/Unicode safely), exports PDF via Word/Excel/PowerPoint COM (`ExportAsFixedFormat` / `SaveAs`), publishes safely, and cleans up COM objects and temp files.
 
-### 3.2 Conversion Engines
+### 3.3 Shared Conversion Utilities (`src/main/conversion/utils/`)
 
-Conversion engines are responsible for executing individual file conversions.
+- **`processRunner.ts`:** Spawns external processes with `shell: false`, `windowsHide: true`, timeout handling, bounded stdout/stderr buffers, `AbortSignal` cancellation (`ProcessAbortedError`), and process-tree termination (`taskkill /T /F` on Windows; process group `SIGTERM`/`SIGKILL` on POSIX).
+- **`fileValidation.ts`:** Verifies supported formats, input file existence, output directory validity, and non-existence of the target output path (`lstat`).
+- **`outputPublishing.ts`:** Verifies non-empty temp output and publishes atomically without overwriting existing files (hard link first, exclusive copy fallback).
+- **`libre-officeDiscovery.ts` & `ms-officeDiscovery.ts`:** External engine discovery utilities with bounded timeouts.
 
-Each engine implements ConversionEngine interface, providing common contract for availability checks and format compatibility.
+### 3.4 Settings Store (`src/main/services/settingsStore.ts`)
 
-Interface defines three operations:
+- Persists `AppSettings` (preferred engine, default output directory, language, zoom percent, theme, and custom keybinds) atomically to `path.join(app.getPath('userData'), 'settings.json')` using temp file + `rename`.
+- Serializes concurrent writes via an internal promise chain.
+- Validates and sanitizes values via `src/shared/settings.ts`, recovering gracefully from missing or corrupted files.
+- Read synchronously once during startup to set the initial `BrowserWindow` `backgroundColor` and match the user's theme.
 
-- isAvailable(): Determines if conversion software available.
-- supports(): Determines if source and target combination is supported.
-- convert(): Processes the conversion request and produces the result.
+### 3.5 IPC Handlers (`src/main/ipc/`)
 
-Each engine is responsible for validating requests, handling engine-specific failures, and managing temporary resources.
+- **`files.ts`:** Native open/save dialogs parented to sender window, file metadata inspection (`files:select`, `files:inspect`), default output directory (`app.getPath('documents')`), and validated `shell.openPath` (`files:open-directory`).
+- **`conversions.ts` & `conversionBatchHandler.ts`:** Validates batch request arrays (`MAX_BATCH_SIZE = 100`, absolute NUL-free paths, supported formats, valid engine preference), prevents overlapping batches, forwards `conversions:progress` events, handles `conversions:cancel`, and exposes `conversions:engines`.
+- **`settings.ts`:** `settings:get` and `settings:update` backed by `SettingsStore`.
+- **`window.ts`:** Window minimize/toggle-maximize/close/is-maximized and runtime `app:version`.
 
-Engines use shared utilities for file validation, process execution, and output publishing.
+### 3.6 Renderer (`src/renderer/src/`)
 
-#### Current implementations:
+- **`App.tsx` & Hooks (`hooks/`):**
+  - `useAppSettings`: Hydrates settings from `window.api.getSettings()` (using `localStorage` only as an instant first-paint cache), applies theme/zoom, fetches engine statuses and runtime `appVersion`.
+  - `useConversionBatch`: Manages queue items, drag-and-drop classification, duplicate stem warnings, animated add/remove, selection, live progress updates, partial retries, and cancellation. Engine preference and output directory bind directly to persistent settings.
+  - `useKeyboardShortcuts`: Dynamic shortcut dispatcher driven by user-configurable `settings.keybinds`, paused while recording a new shortcut.
+- **Pure Utilities (`utils/`):** `batchLifecycle.ts`, `keybinds.ts`, `colorContrast.ts`, `settingsStorage.ts`.
+- **Components (`components/`):** `TitleBar`, `DropZone` (4 states), `ConversionControls`, `EngineSelect`, `ConversionProgressCard`, `BatchSummaryBanner`, `FileQueue`, `OutputDirectoryRow`, `SettingsDrawer`, `KeybindsModal`, `FooterBar`, `Tooltip`, and `Icons`.
 
-- LibreOffice engine: Supports Docx, Pptx, and Xlsx to Pdf conversions.
-- Ms Office Engine: Planned, intended to provide additional conversion backend for windows.
+## 4. Packaging & Runtime Boundaries
 
-### 3.3 Shared Utilities
+Packaged Windows x64 builds are produced with `electron-builder` (`electron-builder.yml`):
 
-Conversion system uses shared utilities to provide reusable functionality and avoid duplicating logic.
-
-Utilities responsible for performing specific operations without managing overall conversion flow.
-
-Current utility layer consists of:
-
-- Process Runner: Executes and supervises external processes, including termination and output collection.
-- File Validation: Validates conversion requests.
-- Output Publishing: Publishes generated files to their final destinations.
-- LibreOffice Discovery: Locates and verifies LibreOffice.
-
-Conversion manager shouldn't know how internal utility operations are performed.
-
-## 4. Conversion Workflow
-
-Conversion system designed to execute individual conversion requests.
-
-Currently, only LibreOffice engine is implemented and batch processing is yet to get implemented.
-
-### 4.1 Conversion
-
-LibreOffice engine processes conversion requests in this sequence:
-
-1. **Validation:** Validate the request via supported formats, input conditions, and output destination.
-2. **Executable Discovery:** Locate LibreOffice executable path.
-3. **Workspace Creation:** Create a temporary workspace inside output directory.
-4. **Process Execution:** Construct LibreOffice cli commands to execute conversion.
-5. **Output Publishing:** Verify and publish the generated file.
-6. **Cleanup:** Remove the temporary workspace regardless of conversion succeeds.
-7. **Return Result:** Return a ConversionResult when conversion succeeds.
-
-```mermaid
-
-flowchart TD
-    A["convert(request)"]
-    B["Validate request"]
-    C["Resolve LibreOffice executable"]
-    D["Create temporary workspace"]
-    E["Execute LibreOffice"]
-    F["Verify and publish output"]
-    G["Cleanup workspace"]
-    H["Return ConversionResult"]
-    X["Propagate error"]
-
-    A --> B --> C --> D --> E --> F
-    F --> G --> H
-
-    B & C & D -.->|"Failure"| X
-    E & F -.->|"Failure"| G
-    G -.->|"Conversion failed"| X
-
-```
-
-#### Temporary workspace location:
-
-The engine creates its temporary workspace inside the requested output directory to ensure that temporary and final output files reside on the same filesystem. This allows the output publishing utility to use hard links without copying file contents. Removing the temporary workspace afterward does not delete the published output because its directory entry remains linked to the underlying file.
-
-### 4.2 Error Handling
-
-Individual conversion errors propagate to caller.
-
-Engine is responsible for cleaning up the temporary resources when execution or publishing fails.
-
-Temporary workspace cleanup is performed in a finally block after successful workspace creation. Failures occurring before workspace creation propagate directly without entering the workspace cleanup path.
-
-The planned conversion manager will handle these failures at the batch level according to the best-effort execution policy described in [ADR-001](decisions/001-batch-failure-policy.md).
+- **Targets:** NSIS assisted installer (`file-converter-<version>-x64-setup.exe`) and portable executable (`file-converter-<version>-x64-portable.exe`), outputting to `dist/`.
+- **App ID:** `com.file-converter.app` (matches `electronApp.setAppUserModelId` in `src/main/index.ts`).
+- **ASAR:** Application bundles (`out/**`) and runtime dependencies (`@electron-toolkit/utils`, `electron-log`) are packaged inside `app.asar`. `resources/**` is unpacked via `asarUnpack`.
+- **External processes & temp files:** Neither conversion engines nor temp files rely on writing inside `app.asar`:
+  - Temp workspaces are created in the user-selected `outputDirectory` (same filesystem for hard-link publishing).
+  - Settings are stored in Electron's `userData` directory (`%APPDATA%\file-converter\settings.json`).
+  - Logs are managed by `electron-log` in Electron's standard log directory.
+  - LibreOffice and Microsoft Office are discovered externally on the host OS.
+- **Uninstall behavior:** `deleteAppDataOnUninstall: false` preserves user preferences and logs when uninstalling.
 
 ## 5. Design Constraints
 
-The following constraints define the intended boundaries of the application. Future implementations and refactoring should preserve these properties unless an architectural decision explicitly changes them.
+The following architectural boundaries must be preserved:
 
 ### 5.1 Process Isolation
 
-The renderer must access privileged functionality through exposed preload APIs.
-
-The main process is responsible for validating and handling privileged requests received through IPC.
-
-Backend implementation details must not be directly exposed to the renderer.
+- Renderer accesses privileged capabilities only through the sandboxed preload API (`sandbox: true`).
+- Main process validates all IPC arguments before performing filesystem, process, or dialog operations.
 
 ### 5.2 Separation of Responsibilities
 
-The conversion manager is responsible for orchestration, engine selection, and batch-level result handling.
+- Conversion manager handles orchestration, conflict detection, engine selection, cancellation propagation, and result aggregation.
+- Conversion engines handle individual request validation, process execution, output publishing, and temp workspace cleanup.
+- Utilities remain focused and independent of engines and UI.
 
-Conversion engines are responsible for executing and validating individual conversions.
+### 5.3 Engine Independence & Dependency Direction
 
-Shared utilities provide reusable operations without managing the overall conversion workflow.
+- Engines remain usable independently of the conversion manager and UI.
+- Lower-level utilities and `src/shared/` never depend on higher-level adapters, IPC, or renderer code.
 
-### 5.3 Engine Independence
+### 5.4 Failure & Collision Isolation
 
-Conversion engines must remain usable independently of the conversion manager.
+- One failed conversion never halts unrelated items in a batch ([ADR-001](decisions/001-batch-failure-policy.md)).
+- Conflicting batch output paths are all rejected prior to execution ([ADR-002](decisions/002-batch-output-collisions.md)).
+- Existing files on disk are never overwritten.
 
-Each engine must fulfill its own conversion contract, including request validation, resource cleanup, and failure reporting.
+## 6. Release Pipeline
 
-Engines must not depend on user interface components or batch-level orchestration logic.
-
-### 5.4 Dependency Direction
-
-Lower-level utilities must not depend on the conversion engines or manager that consume them.
-
-Shared contracts should remain independent of backend implementation details.
-
-Dependencies should follow component responsibilities rather than introducing unnecessary coupling between unrelated modules.
-
-### 5.5 Failure Isolation
-
-A failure in an conversion must not terminate other independent conversions within a batch.
-
-The manager must preserve individual outcomes, including failures, and provide an aggregated result.
-
-Logging must not serve as the sole mechanism for reporting conversion outcomes.
-
-#### Batch Output Conflicts
-
-The conversion manager must detect requests within the same batch that resolve to an identical output destination.
-
-The manager follows a _reject-all-conflicting_ policy:
-
-- Every request involved in an output destination conflict is rejected.
-- Unrelated requests continue processing according to the best-effort execution policy.
-- The manager reports rejected requests individually as part of the batch result.
-- Individual engines remain responsible for validating their own conversion requests.
-- The output publishing utility independently enforces filesystem-level collision protection.
-
-Conflict detection must occur before executing the affected requests to prevent request ordering from determining the outcome.
-
-### 5.6 Resource Management
-
-Conversion engines are responsible for releasing temporary resources created during execution.
-
-Temporary conversion output must be verified before being published to its final destination.
-
-Errors occurring during process execution, output publishing, or cleanup must be handled without incorrectly reporting a failed conversion as successful.
-
-## 6. Implementation Roadmap
-
-This section describes planned components and integrations that are not yet implemented. These designs may evolve during development, provided they respect the established architectural constraints.
-
-### 6.1 Conversion Manager
-
-The conversion manager has not yet been implemented.
-
-The initial implementation will integrate existing conversion engines into a batch orchestration system, following the responsibilities defined in Section 3.1.
-
-**Outstanding implementation work:**
-
-- Implement engine discovery and selection.
-- Implement batch request coordination.
-- Implement output collision detection.
-- Implement individual result aggregation.
-- Integrate engine fallback reporting.
-
-**Unresolved design decisions:**
-
-- Sequential versus concurrent batch execution.
-- Maximum number of simultaneous conversions, if concurrency is supported.
-- Cancellation behavior for active and pending conversions.
-- Batch result representation and error classification.
-
-These decisions should be resolved as their implementation requirements become clearer.
-
-### 6.2 MS Office Engine
-
-A Windows-specific conversion engine is planned to provide an alternative to LibreOffice.
-
-The MS Office engine will implement the existing `ConversionEngine` interface and remain independently usable.
-
-LibreOffice will remain the default engine. MS Office will be selectable through application preferences when available and compatible.
-
-### 6.3 IPC Integration
-
-Conversion-related IPC communication will connect the renderer to the conversion manager through the preload API.
-
-The intended communication flow is:
-
-1. The renderer submits conversion requests through the exposed API.
-2. Preload forwards the requests through IPC.
-3. The main process validates the IPC request and delegates conversion orchestration to the manager.
-4. The manager coordinates conversion engines and collects results.
-5. The results are returned to the renderer for presentation.
-
-The renderer must not directly invoke conversion engines or access backend implementation details.
-
-### 6.4 Application Settings
-
-Application settings will allow users to select a preferred conversion engine.
-
-LibreOffice will be the default preference.
-
-If the preferred engine is unavailable or incompatible with a requested conversion, the manager will attempt to use another eligible engine.
-
-Fallback information will be communicated to the renderer so the user can be notified without modifying the saved preference.
-
-The storage mechanism and configuration interface have not yet been designed.
-
-### 6.5 Planned Component Integration
-
-```mermaid
-
-flowchart TD
-    UI["React Renderer"]
-    PRE["Preload API"]
-    IPC["Conversion IPC Handler"]
-    MAN["Conversion Manager"]
-    LO["LibreOffice Engine"]
-    MS["MS Office Engine"]
-    UTIL["Shared Utilities"]
-    SET["Engine Preferences"]
-
-    UI --> PRE
-    PRE --> IPC
-    IPC --> MAN
-    SET -.-> MAN
-
-    MAN --> LO
-    MAN --> MS
-
-    LO --> UTIL
-    MS --> UTIL
-```
-
-The diagram represents the intended dependencies, not the currently implemented conversion path.
+- `.github/workflows/ci.yml`: Runs format check, lint, typecheck, unit tests & build across Linux/Windows/macOS, plus LibreOffice integration tests on Ubuntu.
+- `.github/workflows/release.yml`: Triggered on `v*` tag pushes on `windows-latest` with Node.js 24. Validates tag/manifest/lockfile version consistency, refuses to modify already published releases, runs quality checks and unit tests, packages both Windows x64 artifacts via `npm run build:win`, verifies artifact existence/non-emptiness, and creates or updates a **draft** GitHub Release with generated notes (marking SemVer pre-release versions appropriately).
