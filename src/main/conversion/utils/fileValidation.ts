@@ -1,5 +1,5 @@
-import path from 'path'
-import { stat } from 'node:fs/promises'
+import path from 'node:path'
+import { lstat, stat } from 'node:fs/promises'
 import { SUPPORTED_FORMATS, type SupportedFormat } from '../../../shared/conversion'
 
 import type { ConversionRequest } from '../../../shared/conversion'
@@ -26,9 +26,9 @@ export async function validateConversionRequest(
     throw new Error(`Output directory ${outputDirectory} is not a valid directory.`)
   }
 
-  const outputPath = path.join(outputDirectory, `${path.parse(inputPath).name}.${targetFormat}`)
+  const outputPath = path.resolve(outputDirectory, `${path.parse(inputPath).name}.${targetFormat}`)
   try {
-    await stat(outputPath)
+    await lstat(outputPath)
     throw new Error(`Output file ${outputPath} already exists.`)
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {

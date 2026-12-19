@@ -13,6 +13,14 @@ export interface ProcessOptions {
   killGraceMs?: number
 }
 
+export function formatProcessOutput(result: ProcessResult, maxLength = 500): string {
+  const detail = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join('\n')
+  if (detail.length <= maxLength) {
+    return detail
+  }
+  return `${detail.slice(0, maxLength)}...`
+}
+
 export function runProcess(
   executable: string,
   args: string[],
@@ -47,6 +55,7 @@ export function runProcess(
     let failure: Error | null = null
     let settled = false
     let graceTimer: NodeJS.Timeout | undefined
+    let settleTimer: NodeJS.Timeout | undefined
 
     const terminateProcess = (force: boolean): void => {
       const pid = child.pid
@@ -55,7 +64,7 @@ export function runProcess(
       if (isWindows) {
         execFile(
           'taskkill',
-          ['/PID', String(child.pid), '/T', '/F'],
+          ['/PID', String(pid), '/T', '/F'],
           { windowsHide: true, timeout: killGraceMs },
           (error) => {
             if (error && !settled) {
@@ -74,6 +83,19 @@ export function runProcess(
       }
     }
 
+    const scheduleForcedSettlement = (): void => {
+      const settleDelayMs = killGraceMs + Math.min(killGraceMs, 1000)
+      settleTimer = setTimeout(() => {
+        if (settled) return
+        if (isWindows) {
+          child.kill()
+        }
+        child.stdout.destroy()
+        child.stderr.destroy()
+        finish(failure ?? new Error('Process failed to terminate'))
+      }, settleDelayMs)
+    }
+
     const requestTermination = (error: Error): void => {
       if (settled || failure) return
 
@@ -87,6 +109,8 @@ export function runProcess(
           }
         }, killGraceMs)
       }
+
+      scheduleForcedSettlement()
     }
 
     const collectOutput = (chunk: Buffer, destination: Buffer[]): void => {
@@ -118,6 +142,7 @@ export function runProcess(
     const cleanup = (): void => {
       clearTimeout(timeout)
       if (graceTimer) clearTimeout(graceTimer)
+      if (settleTimer) clearTimeout(settleTimer)
     }
 
     const finish = (error?: Error, result?: ProcessResult): void => {
@@ -134,6 +159,9 @@ export function runProcess(
 
     child.on('error', (error) => {
       if (!failure) failure = error
+      if (child.pid === undefined) {
+        finish(failure)
+      }
     })
 
     child.on('close', (code, signal) => {

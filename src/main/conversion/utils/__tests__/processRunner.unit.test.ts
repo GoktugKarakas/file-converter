@@ -244,4 +244,58 @@ describe('runProcess', () => {
       await rm(directory, { recursive: true, force: true })
     }
   })
+
+  test('rejects immediately on spawn error such as a missing cwd', async () => {
+    const startedAt = performance.now()
+    const missingCwd = path.join(tmpdir(), 'nonexistent-cwd-123456789')
+
+    await assert.rejects(
+      runProcess(process.execPath, ['-e', ''], { cwd: missingCwd, timeoutMs: 10_000 }),
+      {
+        code: 'ENOENT'
+      }
+    )
+
+    const elapsed = performance.now() - startedAt
+    assert.ok(elapsed < 2000, `Spawn error settled too slowly: ${elapsed}ms`)
+  })
+
+  test('settles after timeout even when a detached grandchild holds stdout open', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'held-pipe-'))
+    const grandchildPidFile = path.join(directory, 'grandchild.pid')
+    let grandchildPid: number | undefined
+
+    const script = `
+      const { spawn } = require('node:child_process')
+      const fs = require('node:fs')
+      const grandchild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], {
+        detached: true,
+        stdio: ['ignore', process.stdout, 'ignore']
+      })
+      fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(grandchild.pid))
+      grandchild.unref()
+      setInterval(() => {}, 1000)
+    `
+
+    try {
+      const startedAt = performance.now()
+      await assert.rejects(
+        runProcess(process.execPath, ['-e', script], {
+          timeoutMs: 400,
+          killGraceMs: 250
+        }),
+        /Process timed out/
+      )
+      const elapsed = performance.now() - startedAt
+      assert.ok(elapsed < 3000, `Timeout settlement waited too long: ${elapsed}ms`)
+    } finally {
+      try {
+        grandchildPid = Number(await readFile(grandchildPidFile, 'utf8'))
+      } catch {
+        // Grandchild may not have started.
+      }
+      killIfAlive(grandchildPid)
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
 })

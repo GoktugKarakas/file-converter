@@ -85,4 +85,55 @@ describe('publishOutput', () => {
     assert.equal(await readFile(sourceA, 'utf8'), 'content A')
     assert.equal(await readFile(sourceB, 'utf8'), 'content B')
   })
+
+  it('falls back to exclusive copy when hard links are unsupported', async () => {
+    for (const code of ['EXDEV', 'ENOTSUP']) {
+      const target = path.join(workspace, `fallback-${code}.pdf`)
+      await writeFile(temporaryPath, `content-${code}`)
+
+      await publishOutput(temporaryPath, target, {
+        linkFile: async () => {
+          throw Object.assign(new Error(`link ${code}`), { code })
+        }
+      })
+
+      assert.equal(await readFile(target, 'utf8'), `content-${code}`)
+      assert.equal(await readFile(temporaryPath, 'utf8'), `content-${code}`)
+    }
+  })
+
+  it('rejects an existing destination without overwriting during fallback copy', async () => {
+    await writeFile(temporaryPath, 'new content')
+    await writeFile(finalPath, 'original content')
+
+    await assert.rejects(
+      publishOutput(temporaryPath, finalPath, {
+        linkFile: async () => {
+          throw Object.assign(new Error('link ENOTSUP'), { code: 'ENOTSUP' })
+        }
+      }),
+      /Output already exists/
+    )
+
+    assert.equal(await readFile(finalPath, 'utf8'), 'original content')
+  })
+
+  it('rethrows non-fallback link errors without invoking copyFileExclusive', async () => {
+    await writeFile(temporaryPath, 'content')
+    let copyCalled = false
+
+    await assert.rejects(
+      publishOutput(temporaryPath, finalPath, {
+        linkFile: async () => {
+          throw Object.assign(new Error('link EACCES'), { code: 'EACCES' })
+        },
+        copyFileExclusive: async () => {
+          copyCalled = true
+        }
+      }),
+      { code: 'EACCES' }
+    )
+
+    assert.equal(copyCalled, false)
+  })
 })

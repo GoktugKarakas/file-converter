@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { ConversionEngine } from '../types'
 import { findLibreOfficeExecutable } from '../utils/libre-officeDiscovery'
 import { validateConversionRequest } from '../utils/fileValidation'
-import { runProcess, type ProcessResult } from '../utils/processRunner'
+import { formatProcessOutput, runProcess, type ProcessResult } from '../utils/processRunner'
 import { publishOutput } from '../utils/outputPublishing'
 import type { Logger } from '../../../shared/logger'
 
@@ -27,14 +27,6 @@ export interface LibreOfficeEngineDependencies {
   findExecutable?: () => Promise<string | null>
   executeProcess?: typeof runProcess
   removeWorkspace?: (workspace: string) => Promise<void>
-}
-
-function formatProcessOutput(result: ProcessResult, maxLength = 500): string {
-  const detail = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join('\n')
-  if (detail.length <= maxLength) {
-    return detail
-  }
-  return `${detail.slice(0, maxLength)}...`
 }
 
 export class LibreOfficeEngine implements ConversionEngine {
@@ -124,7 +116,7 @@ export class LibreOfficeEngine implements ConversionEngine {
     this.logger.info('conversion.started', { engine: this.id, targetFormat: request.targetFormat })
 
     const executable = await this.getExecutablePath()
-    const workspace = await mkdtemp(path.join(request.outputDirectory, '.converter-'))
+    const workspace = await mkdtemp(path.join(path.resolve(request.outputDirectory), '.converter-'))
 
     try {
       const tempOutputPath = path.join(workspace, path.basename(outputPath))

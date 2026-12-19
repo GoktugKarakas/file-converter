@@ -40,6 +40,9 @@ describe('ConversionManager integration with LibreOffice', () => {
 
   before(async () => {
     available = await engine.isAvailable()
+    if (!available && process.env.REQUIRE_LIBREOFFICE === '1') {
+      throw new Error('LibreOffice is required (REQUIRE_LIBREOFFICE=1) but was not found')
+    }
   })
 
   beforeEach(async () => {
@@ -138,10 +141,46 @@ describe('ConversionManager integration with LibreOffice', () => {
       targetFormat: 'pdf'
     }
 
-    await assert.rejects(manager.convertBatch([first, second]), /Duplicate output destination/)
+    const results = await manager.convertBatch([first, second])
 
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [false, false]
+    )
+    assert.match(results[0].success ? '' : results[0].error, /Duplicate output destination/)
+    assert.match(results[1].success ? '' : results[1].error, /Duplicate output destination/)
     assert.deepEqual(await readdir(outputDirectory), [])
     assert.ok(events.includes('batch.duplicate_destination'))
     assert.ok(!events.includes('conversion.started'))
+  })
+
+  it('rejects conflicting requests while converting unrelated documents', async (t) => {
+    if (!available) {
+      return t.skip('LibreOffice not installed or discoverable')
+    }
+
+    const first = await docxRequest('report')
+    const unique = await docxRequest('unique')
+    const otherInputDirectory = path.join(root, 'other')
+    await mkdir(otherInputDirectory)
+    const secondInputPath = path.join(otherInputDirectory, 'report.docx')
+    await copyFile(fixturePath, secondInputPath)
+    const second: ConversionRequest = {
+      inputPath: secondInputPath,
+      outputDirectory,
+      targetFormat: 'pdf'
+    }
+
+    const results = await manager.convertBatch([first, unique, second])
+
+    assert.deepEqual(
+      results.map((item) => item.success),
+      [false, true, false]
+    )
+    assert.match(results[0].success ? '' : results[0].error, /Duplicate output destination/)
+    assert.match(results[2].success ? '' : results[2].error, /Duplicate output destination/)
+    assert.deepEqual(await readdir(outputDirectory), ['unique.pdf'])
+    assert.ok(events.includes('batch.duplicate_destination'))
+    assert.ok(events.includes('batch.completed'))
   })
 })
