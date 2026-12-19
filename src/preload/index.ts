@@ -8,6 +8,7 @@ import type {
   EngineStatus,
   FileMetadata
 } from '../shared/conversion'
+import type { AppSettings } from '../shared/settings'
 
 const api = {
   platform: process.platform,
@@ -36,6 +37,9 @@ const api = {
     }
   },
   getEngineStatuses: (): Promise<EngineStatus[]> => ipcRenderer.invoke('conversions:engines'),
+  getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
+  updateSettings: (patch: Partial<AppSettings>): Promise<AppSettings> =>
+    ipcRenderer.invoke('settings:update', patch),
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
   setZoomFactor: (factor: number): void => {
     const clamped = Math.min(1.3, Math.max(0.8, factor))

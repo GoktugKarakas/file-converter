@@ -6,6 +6,7 @@ import type {
   EngineStatus,
   FileMetadata
 } from '../shared/conversion'
+import type { AppSettings } from '../shared/settings'
 
 export interface WindowControlsAPI {
   minimize(): Promise<void>
@@ -30,6 +31,8 @@ export interface ConverterAPI {
   cancelConversion(): Promise<boolean>
   onConversionProgress(listener: (event: BatchProgressEvent) => void): () => void
   getEngineStatuses(): Promise<EngineStatus[]>
+  getSettings(): Promise<AppSettings>
+  updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
   getAppVersion(): Promise<string>
   setZoomFactor(factor: number): void
   windowControls: WindowControlsAPI
