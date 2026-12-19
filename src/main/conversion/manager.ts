@@ -4,11 +4,33 @@ import type { Logger } from '../../shared/logger'
 import type { ConversionEngine } from './types'
 import type { ConversionRequest, BatchItemResult } from '../../shared/conversion'
 
+export interface ConversionManagerOptions {
+  caseInsensitivePaths?: boolean
+}
+
 export class ConversionManager {
+  private readonly caseInsensitivePaths: boolean
+
   constructor(
     private readonly engines: ConversionEngine[],
-    private readonly logger: Logger
-  ) {}
+    private readonly logger: Logger,
+    options: ConversionManagerOptions = {}
+  ) {
+    this.caseInsensitivePaths =
+      options.caseInsensitivePaths ??
+      (process.platform === 'win32' || process.platform === 'darwin')
+  }
+
+  private resolveOutputPath(request: ConversionRequest): string {
+    return path.resolve(
+      request.outputDirectory,
+      `${path.parse(request.inputPath).name}.${request.targetFormat}`
+    )
+  }
+
+  private getDestinationKey(outputPath: string): string {
+    return this.caseInsensitivePaths ? outputPath.toLowerCase() : outputPath
+  }
 
   private getEngine(id: string): ConversionEngine | undefined {
     return this.engines.find((engine) => engine.id === id)
@@ -41,33 +63,52 @@ export class ConversionManager {
     requests: ConversionRequest[],
     preferredEngineId: string = 'libre-office'
   ): Promise<BatchItemResult[]> {
-    const destinations = new Set<string>()
-    const results: BatchItemResult[] = []
-
-    for (const request of requests) {
-      const outputPath = path.resolve(
-        request.outputDirectory,
-        `${path.parse(request.inputPath).name}.${request.targetFormat}`
-      )
-
-      if (destinations.has(outputPath)) {
-        this.logger.warn('batch.duplicate_destination', { outputPath })
-        throw new Error(`Duplicate output destination: ${outputPath}`)
-      }
-      destinations.add(outputPath)
+    if (requests.length === 0) {
+      return []
     }
 
-    if (requests.length === 0) {
+    const resolvedOutputs = requests.map((request) => this.resolveOutputPath(request))
+    const destinationCounts = new Map<string, number>()
+
+    for (const outputPath of resolvedOutputs) {
+      const key = this.getDestinationKey(outputPath)
+      destinationCounts.set(key, (destinationCounts.get(key) ?? 0) + 1)
+    }
+
+    const conflictingIndices = new Set<number>()
+    for (let i = 0; i < requests.length; i++) {
+      const key = this.getDestinationKey(resolvedOutputs[i])
+      if ((destinationCounts.get(key) ?? 0) > 1) {
+        conflictingIndices.add(i)
+        this.logger.warn('batch.duplicate_destination', {
+          inputPath: requests[i].inputPath,
+          outputPath: resolvedOutputs[i]
+        })
+      }
+    }
+
+    const results: BatchItemResult[] = []
+
+    if (conflictingIndices.size === requests.length) {
+      for (let i = 0; i < requests.length; i++) {
+        results.push({
+          success: false,
+          request: requests[i],
+          error: `Duplicate output destination: ${resolvedOutputs[i]}`
+        })
+      }
       return results
     }
 
     const engine = await this.selectEngine(preferredEngineId)
     if (!engine) {
-      for (const request of requests) {
+      for (let i = 0; i < requests.length; i++) {
         results.push({
-          request,
+          request: requests[i],
           success: false,
-          error: `Engine '${preferredEngineId}' is unavailable or not registered`
+          error: conflictingIndices.has(i)
+            ? `Duplicate output destination: ${resolvedOutputs[i]}`
+            : `Engine '${preferredEngineId}' is unavailable or not registered`
         })
       }
       return results
@@ -78,7 +119,17 @@ export class ConversionManager {
       total: requests.length
     })
 
-    for (const request of requests) {
+    for (let i = 0; i < requests.length; i++) {
+      const request = requests[i]
+      if (conflictingIndices.has(i)) {
+        results.push({
+          success: false,
+          request,
+          error: `Duplicate output destination: ${resolvedOutputs[i]}`
+        })
+        continue
+      }
+
       try {
         const sourceFormat = path.extname(request.inputPath).slice(1).toLowerCase()
         if (!engine.supports(sourceFormat, request.targetFormat)) {
