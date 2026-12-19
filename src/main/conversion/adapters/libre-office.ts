@@ -124,7 +124,7 @@ export class LibreOfficeEngine implements ConversionEngine {
     this.logger.info('conversion.started', { engine: this.id, targetFormat: request.targetFormat })
 
     const executable = await this.getExecutablePath()
-    const workspace = await mkdtemp(path.join(request.outputDirectory, '.converter-'))
+    const workspace = await mkdtemp(path.join(path.resolve(request.outputDirectory), '.converter-'))
 
     try {
       const tempOutputPath = path.join(workspace, path.basename(outputPath))
