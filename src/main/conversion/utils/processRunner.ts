@@ -13,6 +13,14 @@ export interface ProcessOptions {
   killGraceMs?: number
 }
 
+export function formatProcessOutput(result: ProcessResult, maxLength = 500): string {
+  const detail = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join('\n')
+  if (detail.length <= maxLength) {
+    return detail
+  }
+  return `${detail.slice(0, maxLength)}...`
+}
+
 export function runProcess(
   executable: string,
   args: string[],
