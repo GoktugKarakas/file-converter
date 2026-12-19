@@ -107,7 +107,7 @@ function buildConversionScript(app: MsOfficeApp): string {
         '$app = New-Object -ComObject PowerPoint.Application',
         '$app.DisplayAlerts = 1',
         '$document = $app.Presentations.Open($InputPath, -1, 0, 0)',
-        '$document.ExportAsFixedFormat($OutputPath, 2)'
+        '$document.SaveAs($OutputPath, 32)'
       ]
       cleanup = [
         'if ($null -ne $document) {',
