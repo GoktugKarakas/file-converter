@@ -19,9 +19,7 @@ export interface UseAppSettingsResult {
   zoomIn: () => void
   zoomOut: () => void
   resetZoom: () => void
-  engineStatuses: EngineStatus[]
-  appVersion: string
-  chooseDefaultOutputDirectory: () => Promise<string | null>
+  chooseDefaultOutputDirectory: () => Promise<DirectorySelectionResult>
 }
 
 export function useAppSettings(): UseAppSettingsResult {
