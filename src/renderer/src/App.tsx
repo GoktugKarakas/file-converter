@@ -2,18 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { EnginePreference } from '../../shared/conversion'
 import { BatchSummaryBanner } from './components/BatchSummaryBanner'
+import { ConversionActions } from './components/ConversionActions'
 import { ConversionControls } from './components/ConversionControls'
 import { ConversionProgressCard } from './components/ConversionProgressCard'
 import { DropZone } from './components/DropZone'
 import { FileQueue } from './components/FileQueue'
 import { FooterBar } from './components/FooterBar'
-import { FolderOpenIcon, RefreshIcon } from './components/Icons'
 import { KeybindsModal } from './components/KeybindsModal'
 import { NoticeBanner } from './components/NoticeBanner'
 import { OutputDirectoryRow } from './components/OutputDirectoryRow'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { TitleBar } from './components/TitleBar'
-import { Tooltip } from './components/Tooltip'
 import { useAppMetadata } from './hooks/useAppMetadata'
 import { useAppSettings } from './hooks/useAppSettings'
 import { useConversionBatch } from './hooks/useConversionBatch'
@@ -77,20 +76,9 @@ export default function App(): React.JSX.Element {
   const isIdleOrReady = conversionState === 'idle' || conversionState === 'ready'
   const isConverting = conversionState === 'converting'
   const isCompleted = conversionState === 'completed'
-  const isPartial = conversionState === 'partial'
-  const isFailed = conversionState === 'failed'
-  const isFinishedWithIssues = isPartial || isFailed
+  const isFinishedWithIssues = conversionState === 'partial' || conversionState === 'failed'
 
   const { folders, canConvert, canRetry } = actions
-  const fileCount = actions.editableIds.size
-  const convertButtonLabel =
-    fileCount === 0
-      ? 'Select files to convert'
-      : !batch.outputDirectory
-        ? 'Select an output folder'
-        : !batch.hasAvailableEngine
-          ? 'No conversion engine available'
-          : `Convert ${fileCount} file${fileCount === 1 ? '' : 's'}`
 
   const handlePrimaryAction = useCallback((): void => {
     if (canConvert) {
@@ -266,133 +254,25 @@ export default function App(): React.JSX.Element {
               />
             )}
 
-            {isIdleOrReady && (
-              <div className="shrink-0">
-                <Tooltip
-                  label="Start conversion"
-                  shortcut={keybinds.startConversion}
-                  position="top"
-                  className="block w-full"
-                >
-                  <button
-                    type="button"
-                    disabled={!canConvert}
-                    onClick={() => void batch.startConversion()}
-                    className="btn-interactive w-full rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:bg-(--bg-interactive) disabled:text-(--text-secondary)"
-                  >
-                    {convertButtonLabel}
-                  </button>
-                </Tooltip>
-              </div>
-            )}
-
-            {isConverting && (
-              <div className="shrink-0">
-                <button
-                  type="button"
-                  disabled={!actions.canCancel}
-                  onClick={() => void batch.cancelConversion()}
-                  className="btn-interactive w-full rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-55"
-                >
-                  {batch.isCancelling ? 'Cancelling...' : 'Cancel conversion'}
-                </button>
-              </div>
-            )}
-
-            {isCompleted && (
-              <div className="grid shrink-0 grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  disabled={!actions.canClear}
-                  onClick={handleClearQueue}
-                  className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
-                >
-                  Convert more
-                </button>
-                <Tooltip
-                  label={`Open latest successful output folder: ${folders.result}`}
-                  shortcut={keybinds.openOutputDirectory}
-                  position="top"
-                  className="block w-full"
-                >
-                  <button
-                    type="button"
-                    disabled={!folders.result}
-                    onClick={() => void batch.openOutputFolder(folders.result)}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
-                  >
-                    <FolderOpenIcon className="h-4 w-4" />
-                    Open output folder
-                  </button>
-                </Tooltip>
-              </div>
-            )}
-
-            {isPartial && (
-              <div className="grid shrink-0 grid-cols-2 gap-3">
-                <Tooltip
-                  label="Retry failed items"
-                  shortcut={keybinds.startConversion}
-                  position="top"
-                  className="block w-full"
-                >
-                  <button
-                    type="button"
-                    disabled={!canRetry}
-                    onClick={() => void batch.retryFailed()}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-55"
-                  >
-                    <RefreshIcon className="h-4 w-4" />
-                    Retry failed
-                  </button>
-                </Tooltip>
-                <Tooltip
-                  label={`Open latest successful output folder: ${folders.result}`}
-                  shortcut={keybinds.openOutputDirectory}
-                  position="top"
-                  className="block w-full"
-                >
-                  <button
-                    type="button"
-                    disabled={!folders.result}
-                    onClick={() => void batch.openOutputFolder(folders.result)}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
-                  >
-                    <FolderOpenIcon className="h-4 w-4" />
-                    Open output folder
-                  </button>
-                </Tooltip>
-              </div>
-            )}
-
-            {isFailed && (
-              <div className="grid shrink-0 grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  disabled={!actions.canClear}
-                  onClick={handleClearQueue}
-                  className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
-                >
-                  Clear
-                </button>
-                <Tooltip
-                  label="Retry failed items"
-                  shortcut={keybinds.startConversion}
-                  position="top"
-                  className="block w-full"
-                >
-                  <button
-                    type="button"
-                    disabled={!canRetry}
-                    onClick={() => void batch.retryFailed()}
-                    className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
-                  >
-                    <RefreshIcon className="h-4 w-4" />
-                    Retry failed
-                  </button>
-                </Tooltip>
-              </div>
-            )}
+            <ConversionActions
+              state={conversionState}
+              fileCount={actions.editableIds.size}
+              hasOutputDirectory={Boolean(batch.outputDirectory)}
+              hasAvailableEngine={batch.hasAvailableEngine}
+              resultDirectory={folders.result}
+              canConvert={canConvert}
+              canRetry={canRetry}
+              canCancel={actions.canCancel}
+              canClear={actions.canClear}
+              isCancelling={batch.isCancelling}
+              startConversionShortcut={keybinds.startConversion}
+              openOutputDirectoryShortcut={keybinds.openOutputDirectory}
+              onStartConversion={() => void batch.startConversion()}
+              onCancelConversion={() => void batch.cancelConversion()}
+              onRetryFailed={() => void batch.retryFailed()}
+              onClearQueue={handleClearQueue}
+              onOpenOutputFolder={() => void batch.openOutputFolder(folders.result)}
+            />
           </div>
         </main>
 
