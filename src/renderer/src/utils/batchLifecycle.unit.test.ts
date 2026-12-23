@@ -4,10 +4,13 @@ import { describe, test } from 'node:test'
 import type { BatchItemResult, FileMetadata } from '../../../shared/conversion'
 import type { QueueItem } from '../types/ui'
 import {
+  applyBatchFailureToQueue,
   applyBatchProgress,
   finishRemoval,
+  formatIntakeNotice,
   prepareBatch,
   createSubmission,
+  startRemoval,
   successfulDirectory,
   resolveFolderActions,
   applyBatchResultsToQueue,
@@ -322,6 +325,118 @@ describe('queue mutations during removal and submission', () => {
     )
     assert.equal(merged[0].error, undefined)
     assert.equal(merged[1], items[1])
+  })
+
+  test('startRemoval filters editable remaining rows and composes with prepareBatch and finishRemoval', () => {
+    const initial = {
+      items: [items[0], items[1], items[2]],
+      removingIds: new Set(['c']),
+      hasRunBatch: true
+    }
+    const editable = new Set(['a', 'c'])
+    const noop = startRemoval(initial, ['b', 'c', 'missing'], editable)
+    assert.equal(noop.queue, initial)
+    assert.equal(noop.exiting.size, 0)
+
+    const started = startRemoval(initial, ['a', 'b', 'c', 'missing'], editable)
+    assert.deepEqual([...started.exiting], ['a'])
+    assert.deepEqual([...started.queue.removingIds].sort(), ['a', 'c'])
+    assert.deepEqual(
+      prepareBatch(started.queue, true).submitted.map((item) => item.id),
+      []
+    )
+
+    const single = {
+      items: [makeItem({ id: 'only', status: 'pending' })],
+      removingIds: new Set<string>(),
+      hasRunBatch: false
+    }
+    const exitingOnly = startRemoval(single, ['only'], new Set(['only']))
+    assert.deepEqual(finishRemoval(exitingOnly.queue, exitingOnly.exiting), {
+      items: [],
+      removingIds: new Set(),
+      hasRunBatch: false
+    })
+  })
+
+  test('applyBatchFailureToQueue only fails submitted pending or converting rows', () => {
+    const before: QueueItem[] = [
+      makeItem({ id: 'prior', status: 'completed', outputPath: 'prior.pdf' }),
+      makeItem({ id: 'done', status: 'completed', outputPath: 'done.pdf' }),
+      makeItem({ id: 'pending', status: 'pending' }),
+      makeItem({ id: 'active', status: 'converting' }),
+      makeItem({ id: 'failed', status: 'failed', error: 'Earlier error' }),
+      makeItem({ id: 'cancelled', status: 'cancelled', error: 'Cancelled' })
+    ]
+    const submittedIds = ['done', 'pending', 'active', 'failed', 'cancelled']
+    const settled = applyBatchFailureToQueue(before, submittedIds, 'IPC failed')
+
+    assert.equal(settled[0], before[0])
+    assert.equal(settled[1], before[1])
+    assert.deepEqual(settled[2], { ...before[2], status: 'failed', error: 'IPC failed' })
+    assert.deepEqual(settled[3], { ...before[3], status: 'failed', error: 'IPC failed' })
+    assert.equal(settled[4], before[4])
+    assert.equal(settled[5], before[5])
+    assert.equal(
+      deriveConversionState(settled, {
+        isConverting: false,
+        batchError: 'IPC failed',
+        hasRunBatch: true
+      }),
+      'partial'
+    )
+
+    const noSuccesses = applyBatchFailureToQueue(
+      [makeItem({ id: 'only', status: 'converting' })],
+      ['only'],
+      'IPC failed'
+    )
+    assert.equal(
+      deriveConversionState(noSuccesses, {
+        isConverting: false,
+        batchError: 'IPC failed',
+        hasRunBatch: true
+      }),
+      'failed'
+    )
+  })
+})
+
+describe('formatIntakeNotice', () => {
+  test('returns null when nothing was skipped', () => {
+    assert.equal(formatIntakeNotice({ unsupported: [], duplicates: 0, overCapacity: 0 }), null)
+    assert.equal(formatIntakeNotice({ unsupported: [], duplicates: 0, overCapacity: 0 }, 0), null)
+  })
+
+  test('formats unsupported, duplicate, over-capacity and folder skips with exact wording', () => {
+    assert.equal(
+      formatIntakeNotice({ unsupported: ['a.txt'], duplicates: 0, overCapacity: 0 }),
+      'Skipped unsupported file: a.txt'
+    )
+    assert.equal(
+      formatIntakeNotice({ unsupported: ['a.txt', 'b.md'], duplicates: 0, overCapacity: 0 }),
+      'Skipped unsupported files: a.txt, b.md'
+    )
+    assert.equal(
+      formatIntakeNotice({
+        unsupported: ['a.txt', 'b.md', 'c.csv', 'd.rtf'],
+        duplicates: 1,
+        overCapacity: 1
+      }),
+      'Skipped unsupported files: a.txt, b.md +2 more · Skipped 1 duplicate file · Skipped 1 file because the queue limit is 100 files'
+    )
+    assert.equal(
+      formatIntakeNotice({ unsupported: [], duplicates: 2, overCapacity: 3 }, 1),
+      'Skipped 2 duplicate files · Skipped 3 files because the queue limit is 100 files · Ignored 1 folder'
+    )
+    assert.equal(
+      formatIntakeNotice({ unsupported: [], duplicates: 0, overCapacity: 0 }, 1),
+      'Ignored 1 folder or unreadable item'
+    )
+    assert.equal(
+      formatIntakeNotice({ unsupported: [], duplicates: 0, overCapacity: 0 }, 3),
+      'Ignored 3 folders or unreadable items'
+    )
   })
 })
 

@@ -23,6 +23,10 @@ export interface IncomingFilesClassification {
   duplicates: number
 }
 
+export interface QueueAdditionClassification extends IncomingFilesClassification {
+  overCapacity: number
+}
+
 export interface FormatFooterStatusOptions {
   total: number
   activeCompleted: number
@@ -154,12 +158,46 @@ export function summarizeBatch(items: readonly QueueItem[]): BatchSummary {
 export function classifyQueueAddition(
   queue: BatchQueue,
   incoming: readonly FileMetadata[]
-): IncomingFilesClassification & { overCapacity: number } {
+): QueueAdditionClassification {
   const existing = queue.hasRunBatch ? [] : remainingItems(queue)
   const classified = classifyIncomingFiles(incoming, new Set(existing.map((item) => item.path)))
   const available = Math.max(0, MAX_BATCH_SIZE - existing.length)
   const accepted = classified.accepted.slice(0, available)
   return { ...classified, accepted, overCapacity: classified.accepted.length - accepted.length }
+}
+
+export function formatIntakeNotice(
+  classification: Pick<QueueAdditionClassification, 'unsupported' | 'duplicates' | 'overCapacity'>,
+  skippedFolders = 0
+): string | null {
+  const noticeParts: string[] = []
+  if (classification.unsupported.length > 0) {
+    const preview = classification.unsupported.slice(0, 2).join(', ')
+    const more =
+      classification.unsupported.length > 2 ? ` +${classification.unsupported.length - 2} more` : ''
+    noticeParts.push(
+      `Skipped unsupported file${classification.unsupported.length === 1 ? '' : 's'}: ${preview}${more}`
+    )
+  }
+  if (classification.duplicates > 0) {
+    noticeParts.push(
+      `Skipped ${classification.duplicates} duplicate file${classification.duplicates === 1 ? '' : 's'}`
+    )
+  }
+  if (classification.overCapacity > 0) {
+    const count = classification.overCapacity
+    noticeParts.push(
+      `Skipped ${count} file${count === 1 ? '' : 's'} because the queue limit is ${MAX_BATCH_SIZE} files`
+    )
+  }
+  if (skippedFolders > 0) {
+    noticeParts.push(
+      noticeParts.length > 0
+        ? `Ignored ${skippedFolders} folder${skippedFolders === 1 ? '' : 's'}`
+        : `Ignored ${skippedFolders} folder${skippedFolders === 1 ? '' : 's'} or unreadable item${skippedFolders === 1 ? '' : 's'}`
+    )
+  }
+  return noticeParts.length > 0 ? noticeParts.join(' · ') : null
 }
 
 export function classifyIncomingFiles(
@@ -241,6 +279,24 @@ export interface BatchQueue {
 
 export function remainingItems(queue: BatchQueue): QueueItem[] {
   return queue.items.filter((item) => !queue.removingIds.has(item.id))
+}
+
+export function startRemoval(
+  queue: BatchQueue,
+  requestedIds: Iterable<string>,
+  editableIds: ReadonlySet<string>
+): { queue: BatchQueue; exiting: Set<string> } {
+  const requested = new Set(requestedIds)
+  const exiting = new Set(
+    remainingItems(queue)
+      .filter((item) => editableIds.has(item.id) && requested.has(item.id))
+      .map((item) => item.id)
+  )
+  if (exiting.size === 0) return { queue, exiting }
+  return {
+    queue: { ...queue, removingIds: new Set([...queue.removingIds, ...exiting]) },
+    exiting
+  }
 }
 
 export function finishRemoval(queue: BatchQueue, ids: ReadonlySet<string>): BatchQueue {
@@ -352,6 +408,19 @@ export function applyBatchResultsToQueue(
     }
     return { ...item, status: result.cancelled ? 'cancelled' : 'failed', error: result.error }
   })
+}
+
+export function applyBatchFailureToQueue(
+  items: readonly QueueItem[],
+  submittedIds: readonly string[],
+  message: string
+): QueueItem[] {
+  const submittedSet = new Set(submittedIds)
+  return items.map((item) =>
+    submittedSet.has(item.id) && (item.status === 'pending' || item.status === 'converting')
+      ? { ...item, status: 'failed', error: message }
+      : item
+  )
 }
 
 export function resolveEffectiveEngine(
