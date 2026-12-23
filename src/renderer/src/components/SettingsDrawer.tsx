@@ -1,8 +1,7 @@
 import type { EngineStatus } from '../../../shared/conversion'
-import type { AppSettings, ThemePreference } from '../types/ui'
+import { ZOOM_STEPS, type AppSettings, type ThemePreference } from '../../../shared/settings'
 import { formatCompactPath } from '../utils/batchLifecycle'
 import { formatShortcutDisplay } from '../utils/keybinds'
-import { ZOOM_STEPS } from '../utils/settingsStorage'
 import { EngineSelect } from './EngineSelect'
 import { NoticeBanner } from './NoticeBanner'
 import {

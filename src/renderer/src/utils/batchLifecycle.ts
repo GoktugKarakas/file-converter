@@ -49,15 +49,15 @@ const SUPPORTED_OFFICE_MIMES = new Set<string>([
   'application/vnd.ms-excel.sheet.macroenabled.12'
 ])
 
-export function isSupportedSourceExtension(extension: string): boolean {
+function isSupportedSourceExtension(extension: string): boolean {
   return SOURCE_FORMAT_SET.has(extension.toLowerCase())
 }
 
-export function normalizePathKey(filePath: string, caseInsensitive = true): string {
+function normalizePathKey(filePath: string, caseInsensitive = true): string {
   return caseInsensitive ? filePath.toLowerCase() : filePath
 }
 
-export function getFileStem(fileName: string): string {
+function getFileStem(fileName: string): string {
   const lastDot = fileName.lastIndexOf('.')
   return lastDot > 0 ? fileName.slice(0, lastDot) : fileName
 }
@@ -327,7 +327,7 @@ export function prepareBatch(
   return { items: pending, submitted }
 }
 
-interface BatchSubmission {
+export interface BatchSubmission {
   ids: string[]
   requests: ConversionRequest[]
   enginePreference: EnginePreference
@@ -359,11 +359,16 @@ export function successfulDirectory(
     : previous
 }
 
+export interface FolderActions {
+  result: string
+  shortcut: string
+}
+
 export function resolveFolderActions(
   state: ConversionState,
   configured: string,
   successful: string
-): { result: string; shortcut: string } {
+): FolderActions {
   const result = state === 'completed' || state === 'partial' ? successful : ''
   return { result, shortcut: result || configured }
 }

@@ -9,8 +9,6 @@ import {
   type EnginePreference
 } from '../../shared/conversion'
 
-export { MAX_BATCH_SIZE }
-
 function isValidAbsolutePath(value: unknown): value is string {
   return (
     typeof value === 'string' &&

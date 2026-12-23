@@ -36,13 +36,6 @@ export function setInfoNotice(state: FeedbackState, notice: string | null): Feed
   return { ...state, notice }
 }
 
-export function updateInfoNotice(
-  state: FeedbackState,
-  updater: (previous: string | null) => string | null
-): FeedbackState {
-  return setInfoNotice(state, updater(state.notice))
-}
-
 export function dismissInfoNotice(state: FeedbackState): FeedbackState {
   return setInfoNotice(state, null)
 }

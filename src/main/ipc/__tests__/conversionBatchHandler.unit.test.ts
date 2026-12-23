@@ -3,13 +3,16 @@ import path from 'node:path'
 import { describe, test } from 'node:test'
 
 import {
-  MAX_BATCH_SIZE,
   createBatchConversionController,
   createBatchConversionHandler,
   isConversionRequest,
   isEnginePreference
 } from '../conversionBatchHandler'
-import type { BatchItemResult, ConversionRequest } from '../../../shared/conversion'
+import {
+  MAX_BATCH_SIZE,
+  type BatchItemResult,
+  type ConversionRequest
+} from '../../../shared/conversion'
 
 function makeRequest(overrides: Partial<ConversionRequest> = {}): ConversionRequest {
   return {

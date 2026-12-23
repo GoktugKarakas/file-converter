@@ -24,7 +24,7 @@ import {
   getRetryableIds,
   summarizeBatch
 } from './batchLifecycle'
-import { stepZoomPercent } from './settingsStorage'
+import { stepZoomPercent } from '../../../shared/settings'
 
 function makeItem(overrides: Partial<QueueItem> = {}): QueueItem {
   return {

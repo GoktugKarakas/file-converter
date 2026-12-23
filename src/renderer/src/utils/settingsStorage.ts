@@ -1,15 +1,11 @@
 import {
   DEFAULT_KEYBINDS,
   DEFAULT_SETTINGS,
-  ZOOM_STEPS,
   sanitizeSettings,
-  stepZoomPercent,
   type AppSettings
 } from '../../../shared/settings'
 
 const STORAGE_KEY = 'file-converter.settings.v1'
-
-export { DEFAULT_KEYBINDS, DEFAULT_SETTINGS, ZOOM_STEPS, stepZoomPercent }
 
 export function loadSettingsCache(): AppSettings {
   try {

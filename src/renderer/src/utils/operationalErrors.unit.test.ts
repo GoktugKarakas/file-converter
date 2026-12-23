@@ -11,8 +11,7 @@ import {
   resetFeedback,
   selectDirectorySafely,
   setInfoNotice,
-  setOperationalError,
-  updateInfoNotice
+  setOperationalError
 } from './operationalErrors'
 
 function makeItem(overrides: Partial<QueueItem> = {}): QueueItem {
@@ -54,9 +53,7 @@ describe('operational error and informational notice separation', () => {
       error: { operation: 'select-files', message: 'Dialog failed' }
     })
 
-    const withUpdatedInfo = updateInfoNotice(withInfo, (prev) =>
-      prev ? `${prev} · Ignored 1 folder` : 'Ignored 1 folder'
-    )
+    const withUpdatedInfo = setInfoNotice(withInfo, 'Skipped 1 duplicate file · Ignored 1 folder')
     assert.equal(withUpdatedInfo.notice, 'Skipped 1 duplicate file · Ignored 1 folder')
     assert.deepEqual(withUpdatedInfo.error, withPickerError.error)
 
