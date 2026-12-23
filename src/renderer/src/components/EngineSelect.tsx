@@ -2,12 +2,14 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import type { EnginePreference, EngineStatus } from '../../../shared/conversion'
 import { formatEngineLabel } from '../utils/batchLifecycle'
+import { matchesShortcut } from '../utils/keybinds'
 import { CheckIcon, ChevronDownIcon, DocIcon, SparkleIcon } from './Icons'
 
 interface EngineSelectProps {
   label: string
   value: EnginePreference
   engineStatuses: readonly EngineStatus[]
+  dismissShortcut: string
   disabled?: boolean
   onChange: (value: EnginePreference) => void
 }
@@ -52,6 +54,7 @@ export function EngineSelect({
   label,
   value,
   engineStatuses,
+  dismissShortcut,
   disabled = false,
   onChange
 }: EngineSelectProps): React.JSX.Element {
@@ -72,7 +75,9 @@ export function EngineSelect({
     }
 
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (containerRef.current?.closest('[inert]')) return
+      if (event.key === 'Escape' || matchesShortcut(event, dismissShortcut)) {
+        event.preventDefault()
         event.stopPropagation()
         setOpen(false)
       }
@@ -84,7 +89,7 @@ export function EngineSelect({
       window.removeEventListener('mousedown', handlePointerDown)
       window.removeEventListener('keydown', handleKeyDown, true)
     }
-  }, [open])
+  }, [dismissShortcut, open])
 
   const handleSelect = (nextValue: EnginePreference): void => {
     onChange(nextValue)
