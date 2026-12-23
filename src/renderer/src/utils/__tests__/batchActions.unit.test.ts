@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import type { ConversionState } from '../../../shared/conversion'
-import type { QueueItem } from '../types/ui'
-import { getBatchActions } from './batchActions'
-import { resolveEffectiveEngine } from './batchLifecycle'
+import type { ConversionState } from '../../../../shared/conversion'
+import type { QueueItem } from '../../types/ui'
+import { getBatchActions } from '../batchActions'
+import { resolveEffectiveEngine } from '../batchLifecycle'
 
 function row(status: QueueItem['status']): QueueItem {
   return { id: status, status, path: status, name: status, extension: 'docx', sizeBytes: 1 }

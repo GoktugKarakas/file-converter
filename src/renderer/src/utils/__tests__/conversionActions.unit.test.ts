@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import type { ConversionState } from '../../../shared/conversion'
-import type { QueueItem } from '../types/ui'
-import { getBatchActions } from './batchActions'
+import type { ConversionState } from '../../../../shared/conversion'
+import type { QueueItem } from '../../types/ui'
+import { getBatchActions } from '../batchActions'
 import {
   type ConversionActionBarPresentation,
   getConversionActionPresentation,
   getConvertButtonLabel
-} from './conversionActions'
+} from '../conversionActions'
 
 const START_SHORTCUT = 'Mod+Enter'
 const OPEN_FOLDER_SHORTCUT = 'Mod+Shift+O'

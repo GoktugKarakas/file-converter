@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import type { BatchItemResult, FileMetadata } from '../../../shared/conversion'
-import type { QueueItem } from '../types/ui'
+import type { BatchItemResult, FileMetadata } from '../../../../shared/conversion'
+import type { QueueItem } from '../../types/ui'
 import {
   applyBatchFailureToQueue,
   applyBatchProgress,
@@ -22,8 +22,8 @@ import {
   formatFooterStatus,
   getRetryableIds,
   summarizeBatch
-} from './batchLifecycle'
-import { stepZoomPercent } from '../../../shared/settings'
+} from '../batchLifecycle'
+import { stepZoomPercent } from '../../../../shared/settings'
 
 function makeItem(overrides: Partial<QueueItem> = {}): QueueItem {
   return {

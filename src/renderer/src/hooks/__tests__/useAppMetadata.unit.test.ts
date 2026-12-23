@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import type { EngineStatus } from '../../../shared/conversion'
-import { requestAppMetadata } from './useAppMetadata'
+import type { EngineStatus } from '../../../../shared/conversion'
+import { requestAppMetadata } from '../useAppMetadata'
 
 describe('requestAppMetadata', () => {
   test('keeps engine statuses when version retrieval fails', async () => {

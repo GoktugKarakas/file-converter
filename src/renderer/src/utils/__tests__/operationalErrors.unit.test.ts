@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import type { QueueItem } from '../types/ui'
-import { deriveConversionState, getRetryableIds, prepareBatch } from './batchLifecycle'
+import type { QueueItem } from '../../types/ui'
+import { deriveConversionState, getRetryableIds, prepareBatch } from '../batchLifecycle'
 import {
   clearOperationalError,
   dismissInfoNotice,
@@ -12,7 +12,7 @@ import {
   selectDirectorySafely,
   setInfoNotice,
   setOperationalError
-} from './operationalErrors'
+} from '../operationalErrors'
 
 function makeItem(overrides: Partial<QueueItem> = {}): QueueItem {
   return {

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import type { FileMetadata } from '../../../shared/conversion'
-import { type BatchQueue, classifyQueueAddition, prepareBatch } from './batchLifecycle'
+import type { FileMetadata } from '../../../../shared/conversion'
+import { type BatchQueue, classifyQueueAddition, prepareBatch } from '../batchLifecycle'
 
 function files(count: number, offset = 0): FileMetadata[] {
   return Array.from({ length: count }, (_, index) => {
