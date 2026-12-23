@@ -148,6 +148,56 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
     assert.deepEqual(getFormatBreakdown(items), ['DOCX', 'PPTX', 'XLSX'])
   })
 
+  test('selects only failed and cancelled rows for retry', () => {
+    const queue = [
+      makeItem({ id: '1', status: 'pending' }),
+      makeItem({ id: '2', status: 'failed' }),
+      makeItem({ id: '3', status: 'converting' }),
+      makeItem({ id: '4', status: 'completed' }),
+      makeItem({ id: '5', status: 'cancelled' })
+    ]
+
+    assert.deepEqual(getRetryableIndices(queue), [1, 4])
+  })
+
+  test('keeps a prior success between failed and cancelled retry results', () => {
+    const queue = [
+      makeItem({ id: '1', path: 'C:\\Docs\\first.docx', status: 'cancelled' }),
+      makeItem({
+        id: '2',
+        status: 'completed',
+        outputPath: 'C:\\out\\report.pdf',
+        engine: 'libre-office'
+      }),
+      makeItem({ id: '3', path: 'C:\\Docs\\last.docx', status: 'failed' })
+    ]
+    const priorSuccess = { ...queue[1] }
+    const results: BatchItemResult[] = [
+      {
+        success: false,
+        request: { inputPath: queue[0].path, outputDirectory: 'C:\\out', targetFormat: 'pdf' },
+        error: 'Export failed'
+      },
+      {
+        success: false,
+        request: { inputPath: queue[2].path, outputDirectory: 'C:\\out', targetFormat: 'pdf' },
+        cancelled: true,
+        error: 'Conversion cancelled'
+      }
+    ]
+
+    const merged = applyBatchResultsToQueue(queue, getRetryableIndices(queue), results)
+    assert.deepEqual(merged, [
+      { ...queue[0], status: 'failed', error: 'Export failed' },
+      priorSuccess,
+      { ...queue[2], status: 'cancelled', error: 'Conversion cancelled' }
+    ])
+    assert.equal(
+      deriveConversionState(merged, { isConverting: false, batchError: null, hasRunBatch: true }),
+      'partial'
+    )
+  })
+
   test('extracts retryable indices and merges retry results without disturbing completed items', () => {
     const queue: QueueItem[] = [
       makeItem({
