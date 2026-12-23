@@ -1,23 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import type { EnginePreference } from '../../shared/conversion'
-import { BatchSummaryBanner } from './components/BatchSummaryBanner'
-import { ConversionActions } from './components/ConversionActions'
-import { ConversionControls } from './components/ConversionControls'
-import { ConversionProgressCard } from './components/ConversionProgressCard'
-import { DropZone } from './components/DropZone'
-import { FileQueue } from './components/FileQueue'
+import { ConversionWorkspace } from './components/ConversionWorkspace'
 import { FooterBar } from './components/FooterBar'
 import { KeybindsModal } from './components/KeybindsModal'
-import { NoticeBanner } from './components/NoticeBanner'
-import { OutputDirectoryRow } from './components/OutputDirectoryRow'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { TitleBar } from './components/TitleBar'
 import { useAppMetadata } from './hooks/useAppMetadata'
 import { useAppSettings } from './hooks/useAppSettings'
 import { useConversionBatch } from './hooks/useConversionBatch'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
-import { formatShortcutDisplay } from './utils/keybinds'
 
 export default function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -39,61 +30,12 @@ export default function App(): React.JSX.Element {
   const { engineStatuses, appVersion } = useAppMetadata(window.api)
   const { keybinds, preferredEngine, defaultOutputDirectory } = settings
 
-  const handleEnginePreferenceChange = useCallback(
-    (nextEngine: EnginePreference): void => {
-      updateSettings({ preferredEngine: nextEngine })
-    },
-    [updateSettings]
-  )
-
-  const handleOutputDirectoryChange = useCallback(
-    (nextDirectory: string): void => {
-      updateSettings({ defaultOutputDirectory: nextDirectory })
-    },
-    [updateSettings]
-  )
-
-  const {
-    items,
-    conversionState,
-    summary,
-    duplicateIds,
-    selectedIds,
-    removingIds,
-    actions,
-    hasAvailableEngine,
-    targetFormat,
-    isCancelling,
-    isRetrying,
-    batchError,
-    operationalError,
-    notice,
-    dropFeedback,
-    activeRunTotal,
-    activeRunCompleted,
-    setEnginePreference,
-    dismissNotice,
-    dismissOperationalError,
-    clearOperationalError,
-    toggleSelectItem,
-    selectAllItems,
-    clearSelection,
-    addFilesFromPicker,
-    addFilesFromDrop,
-    chooseOutputDirectory,
-    openOutputFolder,
-    removeItem,
-    removeSelectedItems,
-    clearQueue,
-    hasEditableSelection,
-    runPrimaryAction,
-    cancelConversion
-  } = useConversionBatch({
+  const batch = useConversionBatch({
     enginePreference: preferredEngine,
     outputDirectory: defaultOutputDirectory,
     engineStatuses,
-    onEnginePreferenceChange: handleEnginePreferenceChange,
-    onOutputDirectoryChange: handleOutputDirectoryChange
+    onEnginePreferenceChange: (preferredEngine) => updateSettings({ preferredEngine }),
+    onOutputDirectoryChange: (defaultOutputDirectory) => updateSettings({ defaultOutputDirectory })
   })
 
   useEffect(() => {
@@ -108,58 +50,39 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
-  const { folders, canConvert, canRetry, canClear } = actions
-
-  const handleChooseDefaultOutputDirectory = useCallback(async (): Promise<void> => {
+  async function handleChooseDefaultOutputDirectory(): Promise<void> {
     const result = await chooseDefaultOutputDirectory()
-    if (result.status !== 'cancelled') {
-      clearOperationalError('select-output-directory')
-    }
-  }, [chooseDefaultOutputDirectory, clearOperationalError])
+    if (result.status !== 'cancelled') batch.clearOperationalError('select-output-directory')
+  }
 
-  const handleClearQueue = useCallback((): void => {
-    if (!canClear) return
-    clearQueue()
+  function handleClearQueue(): void {
+    if (!batch.actions.canClear) return
+    batch.clearQueue()
     dismissDrawerDirectoryError()
-  }, [canClear, clearQueue, dismissDrawerDirectoryError])
+  }
 
-  const handleEscape = useCallback((): void => {
-    if (keybindsOpen) {
-      setKeybindsOpen(false)
-    } else if (settingsOpen) {
-      setSettingsOpen(false)
-    } else if (operationalError) {
-      dismissOperationalError()
-    } else if (notice) {
-      dismissNotice()
-    } else if (selectedIds.size > 0) {
-      clearSelection()
-    }
-  }, [
-    clearSelection,
-    dismissNotice,
-    dismissOperationalError,
-    keybindsOpen,
-    notice,
-    operationalError,
-    selectedIds.size,
-    settingsOpen
-  ])
+  function handleEscape(): void {
+    if (keybindsOpen) setKeybindsOpen(false)
+    else if (settingsOpen) setSettingsOpen(false)
+    else if (batch.operationalError) batch.dismissOperationalError()
+    else if (batch.notice) batch.dismissNotice()
+    else if (batch.selectedIds.size > 0) batch.clearSelection()
+  }
 
   useKeyboardShortcuts({
     keybinds,
     keybindsOpen,
     queueContainerRef,
-    hasQueueSelection: hasEditableSelection,
-    onAddFiles: () => void addFilesFromPicker(),
+    hasQueueSelection: batch.hasEditableSelection,
+    onAddFiles: () => void batch.addFilesFromPicker(),
     onOpenOutputFolder: () => {
-      void openOutputFolder(folders.shortcut)
+      void batch.openOutputFolder(batch.actions.folders.shortcut)
     },
-    onPrimaryAction: () => void runPrimaryAction(),
+    onPrimaryAction: () => void batch.runPrimaryAction(),
     onToggleSettings: () => setSettingsOpen((prev) => !prev),
     onOpenKeybinds: () => setKeybindsOpen((prev) => !prev),
-    onSelectAllQueue: selectAllItems,
-    onDeleteSelected: removeSelectedItems,
+    onSelectAllQueue: batch.selectAllItems,
+    onDeleteSelected: batch.removeSelectedItems,
     onEscape: handleEscape,
     onZoomIn: zoomIn,
     onZoomOut: zoomOut,
@@ -171,117 +94,13 @@ export default function App(): React.JSX.Element {
       <TitleBar />
 
       <div inert={keybindsOpen} className="relative flex min-h-0 flex-1 overflow-hidden">
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-5 sm:px-8">
-          <div className="mx-auto flex h-full min-h-0 w-full max-w-160 flex-col gap-4">
-            {actions.canAdd && (
-              <div className="shrink-0">
-                <DropZone
-                  compact={items.length > 0}
-                  feedback={dropFeedback}
-                  addFilesShortcut={keybinds.addFiles}
-                  onSelectFiles={() => void addFilesFromPicker()}
-                  onDropFiles={(files) => void addFilesFromDrop(files)}
-                />
-              </div>
-            )}
-
-            {conversionState === 'converting' && (
-              <ConversionProgressCard
-                completed={activeRunCompleted}
-                total={activeRunTotal}
-                isRetrying={isRetrying}
-                isCancelling={isCancelling}
-              />
-            )}
-
-            <BatchSummaryBanner
-              state={conversionState}
-              summary={summary}
-              targetFormat={targetFormat}
-              batchError={batchError}
-            />
-
-            {actions.canChangeEngine && (
-              <div className="shrink-0">
-                <ConversionControls
-                  dismissShortcut={keybinds.dismiss}
-                  enginePreference={preferredEngine}
-                  engineStatuses={engineStatuses}
-                  targetFormat={targetFormat}
-                  onEngineChange={setEnginePreference}
-                />
-              </div>
-            )}
-
-            {(operationalError || notice) && (
-              <div className="flex shrink-0 flex-col gap-2">
-                {operationalError && (
-                  <NoticeBanner
-                    tone="error"
-                    message={operationalError.message}
-                    dismissLabel="Dismiss error"
-                    onDismiss={dismissOperationalError}
-                  />
-                )}
-                {notice && (
-                  <NoticeBanner
-                    tone="info"
-                    message={notice}
-                    dismissLabel="Dismiss notice"
-                    onDismiss={dismissNotice}
-                  />
-                )}
-              </div>
-            )}
-
-            <FileQueue
-              actions={actions}
-              items={items}
-              state={conversionState}
-              targetFormat={targetFormat}
-              totalSizeBytes={summary.totalSizeBytes}
-              duplicateIds={duplicateIds}
-              selectedIds={selectedIds}
-              removingIds={removingIds}
-              addFilesShortcut={keybinds.addFiles}
-              deleteShortcut={formatShortcutDisplay(keybinds.deleteSelected)}
-              containerRef={queueContainerRef}
-              onToggleSelect={toggleSelectItem}
-              onRemoveItem={removeItem}
-              onClearQueue={handleClearQueue}
-              onAddMoreFiles={() => void addFilesFromPicker()}
-            />
-
-            {actions.canChangeDirectory && (
-              <OutputDirectoryRow
-                outputDirectory={defaultOutputDirectory}
-                openShortcut={folders.result ? undefined : keybinds.openOutputDirectory}
-                onChangeDirectory={() => void chooseOutputDirectory()}
-                onOpenDirectory={() => void openOutputFolder(defaultOutputDirectory)}
-              />
-            )}
-
-            <ConversionActions
-              state={conversionState}
-              fileCount={actions.editableIds.size}
-              hasOutputDirectory={Boolean(defaultOutputDirectory)}
-              hasAvailableEngine={hasAvailableEngine}
-              resultDirectory={folders.result}
-              canConvert={canConvert}
-              canRetry={canRetry}
-              canCancel={actions.canCancel}
-              canClear={canClear}
-              isCancelling={isCancelling}
-              startConversionShortcut={keybinds.startConversion}
-              openOutputDirectoryShortcut={keybinds.openOutputDirectory}
-              onStartConversion={() => void runPrimaryAction()}
-              onCancelConversion={() => void cancelConversion()}
-              onRetryFailed={() => void runPrimaryAction()}
-              onClearQueue={handleClearQueue}
-              onOpenOutputFolder={() => void openOutputFolder(folders.result)}
-            />
-          </div>
-        </main>
+        <ConversionWorkspace
+          batch={batch}
+          settings={settings}
+          engineStatuses={engineStatuses}
+          queueContainerRef={queueContainerRef}
+          onClearQueue={handleClearQueue}
+        />
 
         <SettingsDrawer
           open={settingsOpen}
@@ -301,13 +120,13 @@ export default function App(): React.JSX.Element {
 
       <div inert={keybindsOpen} className="contents">
         <FooterBar
-          state={conversionState}
-          total={summary.total}
-          activeCompleted={activeRunCompleted}
-          activeTotal={activeRunTotal}
-          succeeded={summary.succeeded}
-          failed={summary.failed}
-          cancelled={summary.cancelled}
+          state={batch.conversionState}
+          total={batch.summary.total}
+          activeCompleted={batch.activeRunCompleted}
+          activeTotal={batch.activeRunTotal}
+          succeeded={batch.summary.succeeded}
+          failed={batch.summary.failed}
+          cancelled={batch.summary.cancelled}
           enginePreference={preferredEngine}
           engineStatuses={engineStatuses}
           keybinds={keybinds}

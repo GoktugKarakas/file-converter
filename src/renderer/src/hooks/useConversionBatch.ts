@@ -50,7 +50,7 @@ export interface UseConversionBatchOptions {
   onOutputDirectoryChange: (directory: string) => void
 }
 
-export interface UseConversionBatchResult {
+export interface ConversionWorkspaceBatch {
   items: QueueItem[]
   conversionState: ConversionState
   summary: BatchSummary
@@ -71,20 +71,23 @@ export interface UseConversionBatchResult {
   setEnginePreference: (engine: EnginePreference) => void
   dismissNotice: () => void
   dismissOperationalError: () => void
-  clearOperationalError: (operation?: OperationalErrorOperation) => void
   toggleSelectItem: (id: string) => void
-  selectAllItems: () => void
-  clearSelection: () => void
   addFilesFromPicker: () => Promise<void>
   addFilesFromDrop: (fileList: FileList) => Promise<void>
   chooseOutputDirectory: () => Promise<void>
   openOutputFolder: (directory: string) => Promise<void>
   removeItem: (id: string) => void
+  runPrimaryAction: () => Promise<void>
+  cancelConversion: () => Promise<void>
+}
+
+export interface UseConversionBatchResult extends ConversionWorkspaceBatch {
+  clearOperationalError: (operation?: OperationalErrorOperation) => void
+  selectAllItems: () => void
+  clearSelection: () => void
   removeSelectedItems: () => void
   clearQueue: () => void
   hasEditableSelection: boolean
-  runPrimaryAction: () => Promise<void>
-  cancelConversion: () => Promise<void>
 }
 
 interface ActiveRun {
