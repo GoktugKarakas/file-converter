@@ -9,6 +9,7 @@ import {
   type KeybindAction,
   type KeybindMap
 } from '../../../shared/settings'
+import { type DirectorySelectionResult, selectDirectorySafely } from '../utils/operationalErrors'
 import { loadSettingsCache, saveSettingsCache } from '../utils/settingsStorage'
 
 export interface UseAppSettingsResult {
@@ -21,7 +22,7 @@ export interface UseAppSettingsResult {
   resetZoom: () => void
   engineStatuses: EngineStatus[]
   appVersion: string
-  chooseDefaultOutputDirectory: () => Promise<string | null>
+  chooseDefaultOutputDirectory: () => Promise<DirectorySelectionResult>
 }
 
 export function useAppSettings(): UseAppSettingsResult {
@@ -203,12 +204,12 @@ export function useAppSettings(): UseAppSettingsResult {
     }
   }, [settings.zoomPercent])
 
-  const chooseDefaultOutputDirectory = useCallback(async (): Promise<string | null> => {
-    const selected = await window.api.selectOutputDirectory()
-    if (selected !== null) {
-      persistPatch({ defaultOutputDirectory: selected })
+  const chooseDefaultOutputDirectory = useCallback(async (): Promise<DirectorySelectionResult> => {
+    const result = await selectDirectorySafely(() => window.api.selectOutputDirectory())
+    if (result.status === 'selected') {
+      persistPatch({ defaultOutputDirectory: result.directory })
     }
-    return selected
+    return result
   }, [persistPatch])
 
   return {

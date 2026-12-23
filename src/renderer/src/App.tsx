@@ -7,8 +7,9 @@ import { ConversionProgressCard } from './components/ConversionProgressCard'
 import { DropZone } from './components/DropZone'
 import { FileQueue } from './components/FileQueue'
 import { FooterBar } from './components/FooterBar'
-import { CloseIcon, FolderOpenIcon, RefreshIcon } from './components/Icons'
+import { FolderOpenIcon, RefreshIcon } from './components/Icons'
 import { KeybindsModal } from './components/KeybindsModal'
+import { NoticeBanner } from './components/NoticeBanner'
 import { OutputDirectoryRow } from './components/OutputDirectoryRow'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { TitleBar } from './components/TitleBar'
@@ -21,6 +22,7 @@ import { formatShortcutDisplay } from './utils/keybinds'
 export default function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [keybindsOpen, setKeybindsOpen] = useState(false)
+  const [drawerDirectoryError, setDrawerDirectoryError] = useState<string | null>(null)
   const queueContainerRef = useRef<HTMLDivElement | null>(null)
 
   const {
@@ -45,6 +47,7 @@ export default function App(): React.JSX.Element {
 
   const handleOutputDirectoryChange = useCallback(
     (defaultOutputDirectory: string): void => {
+      setDrawerDirectoryError(null)
       updateSettings({ defaultOutputDirectory })
     },
     [updateSettings]
@@ -101,11 +104,34 @@ export default function App(): React.JSX.Element {
     }
   }, [batch, canConvert, isFinishedWithIssues])
 
+  const handleDismissDrawerDirectoryError = useCallback((): void => {
+    setDrawerDirectoryError(null)
+  }, [])
+
+  const handleChooseDefaultOutputDirectory = useCallback(async (): Promise<void> => {
+    const result = await chooseDefaultOutputDirectory()
+    if (result.status === 'selected') {
+      setDrawerDirectoryError(null)
+      batch.clearOperationalError('select-output-directory')
+    } else if (result.status === 'error') {
+      setDrawerDirectoryError(result.message)
+      batch.clearOperationalError('select-output-directory')
+    }
+  }, [batch, chooseDefaultOutputDirectory])
+
+  const handleClearQueue = useCallback((): void => {
+    if (batch.isConverting) return
+    batch.clearQueue()
+    setDrawerDirectoryError(null)
+  }, [batch])
+
   const handleEscape = useCallback((): void => {
     if (keybindsOpen) {
       setKeybindsOpen(false)
     } else if (settingsOpen) {
       setSettingsOpen(false)
+    } else if (batch.operationalError) {
+      batch.dismissOperationalError()
     } else if (batch.notice) {
       batch.dismissNotice()
     } else if (batch.selectedIds.size > 0) {
@@ -195,20 +221,24 @@ export default function App(): React.JSX.Element {
               </div>
             )}
 
-            {batch.notice && (
-              <div
-                role="status"
-                className="flex shrink-0 items-start justify-between gap-2 rounded-md border border-(--border) bg-(--bg-surface) px-3 py-2 text-[12px] text-(--text-secondary)"
-              >
-                <span className="min-w-0 wrap-break-word">{batch.notice}</span>
-                <button
-                  type="button"
-                  onClick={batch.dismissNotice}
-                  aria-label="Dismiss notice"
-                  className="btn-interactive shrink-0 text-(--text-secondary) hover:text-(--text-primary)"
-                >
-                  <CloseIcon className="h-3.5 w-3.5" />
-                </button>
+            {(batch.operationalError || batch.notice) && (
+              <div className="flex shrink-0 flex-col gap-2">
+                {batch.operationalError && (
+                  <NoticeBanner
+                    tone="error"
+                    message={batch.operationalError.message}
+                    dismissLabel="Dismiss error"
+                    onDismiss={batch.dismissOperationalError}
+                  />
+                )}
+                {batch.notice && (
+                  <NoticeBanner
+                    tone="info"
+                    message={batch.notice}
+                    dismissLabel="Dismiss notice"
+                    onDismiss={batch.dismissNotice}
+                  />
+                )}
               </div>
             )}
 
@@ -225,7 +255,7 @@ export default function App(): React.JSX.Element {
               containerRef={queueContainerRef}
               onToggleSelect={batch.toggleSelectItem}
               onRemoveItem={batch.removeItem}
-              onClearQueue={batch.clearQueue}
+              onClearQueue={handleClearQueue}
               onAddMoreFiles={() => void batch.addFilesFromPicker()}
             />
 
@@ -276,7 +306,7 @@ export default function App(): React.JSX.Element {
               <div className="grid shrink-0 grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={batch.clearQueue}
+                  onClick={handleClearQueue}
                   className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                 >
                   Convert more
@@ -341,7 +371,7 @@ export default function App(): React.JSX.Element {
               <div className="grid shrink-0 grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={batch.clearQueue}
+                  onClick={handleClearQueue}
                   className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                 >
                   Clear
@@ -377,7 +407,9 @@ export default function App(): React.JSX.Element {
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
           onResetZoom={resetZoom}
-          onChooseDefaultOutputDirectory={chooseDefaultOutputDirectory}
+          outputDirectoryError={drawerDirectoryError}
+          onDismissOutputDirectoryError={handleDismissDrawerDirectoryError}
+          onChooseDefaultOutputDirectory={() => void handleChooseDefaultOutputDirectory()}
         />
       </div>
 

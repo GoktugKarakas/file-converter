@@ -4,6 +4,7 @@ import { formatCompactPath } from '../utils/batchLifecycle'
 import { formatShortcutDisplay } from '../utils/keybinds'
 import { ZOOM_STEPS } from '../utils/settingsStorage'
 import { EngineSelect } from './EngineSelect'
+import { NoticeBanner } from './NoticeBanner'
 import {
   ChevronDownIcon,
   CloseIcon,
@@ -25,7 +26,9 @@ interface SettingsDrawerProps {
   onZoomIn: () => void
   onZoomOut: () => void
   onResetZoom: () => void
-  onChooseDefaultOutputDirectory: () => Promise<string | null>
+  outputDirectoryError: string | null
+  onDismissOutputDirectoryError: () => void
+  onChooseDefaultOutputDirectory: () => void
 }
 
 export function SettingsDrawer({
@@ -38,6 +41,8 @@ export function SettingsDrawer({
   onZoomIn,
   onZoomOut,
   onResetZoom,
+  outputDirectoryError,
+  onDismissOutputDirectoryError,
   onChooseDefaultOutputDirectory
 }: SettingsDrawerProps): React.JSX.Element {
   const minZoom = ZOOM_STEPS[0]
@@ -121,7 +126,7 @@ export function SettingsDrawer({
                 >
                   <button
                     type="button"
-                    onClick={() => void onChooseDefaultOutputDirectory()}
+                    onClick={onChooseDefaultOutputDirectory}
                     className="btn-interactive flex h-9.5 w-full items-center justify-between gap-2 rounded-md border border-(--border) bg-(--bg-input) px-3 text-left text-[13px] text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                   >
                     <span className="min-w-0 truncate">
@@ -132,6 +137,14 @@ export function SettingsDrawer({
                     <FolderIcon className="h-4 w-4 shrink-0 text-(--text-secondary)" />
                   </button>
                 </Tooltip>
+                {open && outputDirectoryError && (
+                  <NoticeBanner
+                    tone="error"
+                    message={outputDirectoryError}
+                    dismissLabel="Dismiss directory error"
+                    onDismiss={onDismissOutputDirectoryError}
+                  />
+                )}
               </div>
             </section>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type {
   BatchProgressEvent,
@@ -25,6 +25,19 @@ import {
   resolveEffectiveEngine,
   summarizeBatch
 } from '../utils/batchLifecycle'
+import {
+  clearOperationalError,
+  dismissInfoNotice,
+  EMPTY_FEEDBACK,
+  formatErrorMessage,
+  type OperationalError,
+  type OperationalErrorOperation,
+  resetFeedback,
+  selectDirectorySafely,
+  setInfoNotice,
+  setOperationalError,
+  updateInfoNotice
+} from '../utils/operationalErrors'
 
 export interface UseConversionBatchOptions {
   enginePreference: EnginePreference
@@ -52,6 +65,7 @@ export interface UseConversionBatchResult {
   isRetrying: boolean
   hasRunBatch: boolean
   batchError: string | null
+  operationalError: OperationalError | null
   notice: string | null
   dropFeedback: DropZoneFeedback
   activeRunTotal: number
@@ -60,6 +74,8 @@ export interface UseConversionBatchResult {
   setTargetFormat: (format: TargetFormat) => void
   setOutputDirectory: (directory: string) => void
   dismissNotice: () => void
+  dismissOperationalError: () => void
+  clearOperationalError: (operation?: OperationalErrorOperation) => void
   toggleSelectItem: (id: string) => void
   selectAllItems: () => void
   clearSelection: () => void
@@ -108,7 +124,8 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const [isCancelling, setIsCancelling] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
   const [batchError, setBatchError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState(EMPTY_FEEDBACK)
+  const { notice, error: operationalError } = feedback
   const [dropFeedback, setDropFeedback] = useState<DropZoneFeedback>(null)
   const [activeRunTotal, setActiveRunTotal] = useState(0)
   const [activeRunCompleted, setActiveRunCompleted] = useState(0)
@@ -137,6 +154,23 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
 
   const invalidateIntake = useCallback((): void => {
     intakeVersion.current++
+  }, [])
+
+  const setNotice = useCallback((next: SetStateAction<string | null>): void => {
+    setFeedback((prev) =>
+      typeof next === 'function' ? updateInfoNotice(prev, next) : setInfoNotice(prev, next)
+    )
+  }, [])
+
+  const reportOperationalError = useCallback(
+    (operation: OperationalErrorOperation, message: string): void => {
+      setFeedback((prev) => setOperationalError(prev, operation, message))
+    },
+    []
+  )
+
+  const clearOperationalErrorByOp = useCallback((operation?: OperationalErrorOperation): void => {
+    setFeedback((prev) => clearOperationalError(prev, operation))
   }, [])
 
   const cancelRemovals = useCallback((): void => {
@@ -181,7 +215,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       setActiveRunTotal(0)
       setActiveRunCompleted(0)
     },
-    [cancelRemovals, publishQueue]
+    [cancelRemovals, publishQueue, setNotice]
   )
 
   const appendFiles = useCallback(
@@ -224,12 +258,11 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         resetQueue(newItems)
       } else {
         publishQueue({ ...current, items: [...current.items, ...newItems] })
-        setBatchError(null)
       }
       setNotice(notice)
       showDropFeedback({ kind: 'added', count: newItems.length }, 1800)
     },
-    [publishQueue, resetQueue, showDropFeedback]
+    [publishQueue, resetQueue, setNotice, showDropFeedback]
   )
 
   const addFilesFromPicker = useCallback(async (): Promise<void> => {
@@ -237,12 +270,16 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     const version = intakeVersion.current
     try {
       const selected = await window.api.selectFiles()
-      if (version === intakeVersion.current) appendFiles(selected)
+      if (version !== intakeVersion.current) return
+      if (selected.length > 0) {
+        clearOperationalErrorByOp('select-files')
+        appendFiles(selected)
+      }
     } catch (err) {
       if (version !== intakeVersion.current) return
-      setBatchError(err instanceof Error ? err.message : String(err))
+      reportOperationalError('select-files', formatErrorMessage(err))
     }
-  }, [appendFiles])
+  }, [appendFiles, clearOperationalErrorByOp, reportOperationalError])
 
   const addFilesFromDrop = useCallback(
     async (fileList: FileList): Promise<void> => {
@@ -272,6 +309,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       try {
         const metadata = await window.api.inspectFiles(paths)
         if (version !== intakeVersion.current) return
+        clearOperationalErrorByOp('inspect-files')
         if (metadata.length === 0) {
           setNotice('No valid files found. Folders are not supported.')
           showDropFeedback({ kind: 'invalid', message: 'Folders are not supported' }, 2000)
@@ -288,33 +326,32 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         }
       } catch (err) {
         if (version !== intakeVersion.current) return
-        setBatchError(err instanceof Error ? err.message : String(err))
+        reportOperationalError('inspect-files', formatErrorMessage(err))
       }
     },
-    [appendFiles, showDropFeedback]
+    [appendFiles, clearOperationalErrorByOp, reportOperationalError, setNotice, showDropFeedback]
   )
 
   const chooseOutputDirectory = useCallback(async (): Promise<void> => {
     if (isConverting) return
-    try {
-      const selected = await window.api.selectOutputDirectory()
-      if (selected !== null) {
-        onOutputDirectoryChange(selected)
-        setBatchError(null)
-      }
-    } catch (err) {
-      setBatchError(err instanceof Error ? err.message : String(err))
+    const result = await selectDirectorySafely(() => window.api.selectOutputDirectory())
+    if (result.status === 'selected') {
+      onOutputDirectoryChange(result.directory)
+      clearOperationalErrorByOp('select-output-directory')
+    } else if (result.status === 'error') {
+      reportOperationalError('select-output-directory', result.message)
     }
-  }, [isConverting, onOutputDirectoryChange])
+  }, [clearOperationalErrorByOp, isConverting, onOutputDirectoryChange, reportOperationalError])
 
   const openOutputFolder = useCallback(async (): Promise<void> => {
     if (!outputDirectory) return
     try {
       await window.api.openOutputDirectory(outputDirectory)
+      clearOperationalErrorByOp('open-output-directory')
     } catch (err) {
-      setBatchError(err instanceof Error ? err.message : String(err))
+      reportOperationalError('open-output-directory', formatErrorMessage(err))
     }
-  }, [outputDirectory])
+  }, [clearOperationalErrorByOp, outputDirectory, reportOperationalError])
 
   const animateRemoveIds = useCallback(
     (ids: string[]): void => {
@@ -377,6 +414,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     if (submittedIdsRef.current.length) return
     invalidateIntake()
     resetQueue([])
+    setFeedback(resetFeedback())
     showDropFeedback(null, 0)
   }, [invalidateIntake, resetQueue, showDropFeedback])
 
@@ -411,7 +449,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         const current = queueRef.current
         publishQueue({ ...current, items: applyBatchResultsToQueue(current.items, ids, results) })
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
+        const message = formatErrorMessage(err)
         setBatchError(message)
         const current = queueRef.current
         const submittedSet = new Set(ids)
@@ -436,6 +474,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       invalidateIntake,
       outputDirectory,
       publishQueue,
+      setNotice,
       targetFormat
     ]
   )
@@ -469,7 +508,11 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const retryableCount = useMemo(() => getRetryableIds(remainingItems(queue)).length, [queue])
 
   const dismissNotice = useCallback((): void => {
-    setNotice(null)
+    setFeedback(dismissInfoNotice)
+  }, [])
+
+  const dismissOperationalError = useCallback((): void => {
+    setFeedback((prev) => clearOperationalError(prev))
   }, [])
 
   const setEnginePreference = useCallback(
@@ -504,6 +547,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     isRetrying,
     hasRunBatch,
     batchError,
+    operationalError,
     notice,
     dropFeedback,
     activeRunTotal,
@@ -512,6 +556,8 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     setTargetFormat,
     setOutputDirectory,
     dismissNotice,
+    dismissOperationalError,
+    clearOperationalError: clearOperationalErrorByOp,
     toggleSelectItem,
     selectAllItems,
     clearSelection,
