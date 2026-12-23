@@ -16,19 +16,19 @@ Preserve the visual layout, animations, settings, configurable shortcuts, file i
 
 Each numbered task is one independently reviewable change against its prerequisites. The recommended sequence minimizes overlap in shared files. Tasks on separate branches of the dependency graph can be reviewed independently.
 
-| Phase | Task | Priority | Requires |
-| --- | --- | --- | --- |
-| Correctness | 01 Regression baseline | High | None |
-| Correctness | 02 Queue identity and asynchronous mutations | High | 01 |
-| Correctness | 03 Error ownership | High | 01 |
-| Correctness | 04 Queue capacity | High | 01, 02 |
-| Correctness | 05 Submitted configuration | High | 01 |
-| Workflow rules | 06 Action eligibility | High | 02–05 |
-| Workflow rules | 07 Keyboard and dismissal behavior | Medium | 01 |
-| Responsibility boundaries | 08 Conversion action presentation | Medium | 06 |
-| Responsibility boundaries | 09 Queue ownership review | Medium | 02–06 |
-| Responsibility boundaries | 10 Runtime metadata | Medium | 01 |
-| Integration | 11 Interface cleanup and documentation | Low | 07–10 |
+| Phase                     | Task                                         | Priority | Requires |
+| ------------------------- | -------------------------------------------- | -------- | -------- |
+| Correctness               | 01 Regression baseline                       | High     | None     |
+| Correctness               | 02 Queue identity and asynchronous mutations | High     | 01       |
+| Correctness               | 03 Error ownership                           | High     | 01       |
+| Correctness               | 04 Queue capacity                            | High     | 01, 02   |
+| Correctness               | 05 Submitted configuration                   | High     | 01       |
+| Workflow rules            | 06 Action eligibility                        | High     | 02–05    |
+| Workflow rules            | 07 Keyboard and dismissal behavior           | Medium   | 01       |
+| Responsibility boundaries | 08 Conversion action presentation            | Medium   | 06       |
+| Responsibility boundaries | 09 Queue ownership review                    | Medium   | 02–06    |
+| Responsibility boundaries | 10 Runtime metadata                          | Medium   | 01       |
+| Integration               | 11 Interface cleanup and documentation       | Low      | 07–10    |
 
 Keep task numbers stable for review. Work through 01, 02 and 03 together as separate reviews. Coordinate reset and notice handling across 02, 03 and 05 because they touch the same handlers. Bring 07 forward after 01 while awaiting decisions on 04 and 05. Use existing action callbacks until 06 connects the shared eligibility rules. Resolve the product choices before finalizing 06. Review the correctness milestone after Task 05. Stable queue identity, error semantics and configuration make eligibility decisions predictable. Consolidating those decisions before extracting components keeps the same rules across input methods. Task 08 is a useful small review before Task 09, though neither requires the other. Task 10 is independent and can wait until the higher-risk conversion work is complete. Clean up interfaces once their consumers are known.
 
@@ -49,6 +49,22 @@ Existing [lifecycle tests](../src/renderer/src/utils/batchLifecycle.unit.test.ts
 - [ ] Verify retries select only failed or cancelled items and preserve prior successes when results arrive.
 - [ ] Verify duplicate and unsupported file classification.
 - [ ] Record uncovered asynchronous scenarios and their expected outcomes. Leave production code and dependencies unchanged.
+
+#### Task 01 coverage inventory
+
+The lifecycle suite exercises all six states, supported and unsupported input, duplicates within a selection and against queued paths, and output-name collisions. Retry tests cover all five row statuses, successful retries and mixed outcomes with a completed row between retry targets. The shortcut suite covers normalization, matching, conflict detection, display and settings sanitization.
+
+The following Electron scenarios remain **unverified**. Expected outcomes are regression targets, including known risks assigned to later tasks.
+
+| Manual scenario                                                                                 | Expected outcome                                                                                      |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Remove a row and immediately start or retry within the 150 ms exit animation.                   | Only remaining files are submitted. Progress and final paths match their rows.                        |
+| Overlap two drops of the same file, then separately clear or start while inspection is pending. | No duplicates, resurrected rows or late additions to the active run.                                  |
+| Cancel after one success, wait for the final IPC response, then retry.                          | Progress settles, only failed or cancelled files run again and the first output remains unchanged.    |
+| Reject picker or folder IPC before and after a successful run.                                  | The error is visible and the existing queue and conversion outcome survive.                           |
+| Change the default destination while a conversion is running.                                   | The submitted request retains its destination and the result action opens the actual output location. |
+| Close a drawer with an open menu, then dismiss a shortcut modal above the drawer.               | Hidden controls no longer intercept keys. One dismissal closes only the active layer.                 |
+| Delay or reject version retrieval while engine discovery succeeds, then reverse the failure.    | The independent successful result remains available.                                                  |
 
 ### 02 — Make queue mutations and result mapping safe
 
