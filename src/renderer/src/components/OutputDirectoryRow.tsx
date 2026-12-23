@@ -4,7 +4,7 @@ import { Tooltip } from './Tooltip'
 
 interface OutputDirectoryRowProps {
   outputDirectory: string
-  disabled: boolean
+  disabled?: boolean
   openShortcut?: string
   onChangeDirectory: () => void
   onOpenDirectory: () => void
@@ -12,7 +12,7 @@ interface OutputDirectoryRowProps {
 
 export function OutputDirectoryRow({
   outputDirectory,
-  disabled,
+  disabled = false,
   openShortcut,
   onChangeDirectory,
   onOpenDirectory

@@ -35,7 +35,7 @@ export function KeybindsModal({
   onClose,
   onUpdateKeybind,
   onResetKeybinds
-}: KeybindsModalProps): React.JSX.Element | null {
+}: KeybindsModalProps): React.JSX.Element {
   const [recordingAction, setRecordingAction] = useState<KeybindAction | null>(null)
   const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null)
 

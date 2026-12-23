@@ -26,7 +26,6 @@ import {
   classifyQueueAddition,
   deriveConversionState,
   findDuplicateOutputNames,
-  getFormatBreakdown,
   resolveEffectiveEngine,
   summarizeBatch
 } from '../utils/batchLifecycle'
@@ -55,30 +54,21 @@ export interface UseConversionBatchResult {
   items: QueueItem[]
   conversionState: ConversionState
   summary: BatchSummary
-  formatBreakdown: string[]
-  duplicateIds: Set<string>
-  selectedIds: Set<string>
-  removingIds: Set<string>
+  duplicateIds: ReadonlySet<string>
+  selectedIds: ReadonlySet<string>
+  removingIds: ReadonlySet<string>
   actions: BatchActions
-  retryableCount: number
   hasAvailableEngine: boolean
-  enginePreference: EnginePreference
   targetFormat: TargetFormat
-  outputDirectory: string
-  isConverting: boolean
   isCancelling: boolean
   isRetrying: boolean
-  hasRunBatch: boolean
   batchError: string | null
   operationalError: OperationalError | null
   notice: string | null
   dropFeedback: DropZoneFeedback
-  resultDirectory: string
   activeRunTotal: number
   activeRunCompleted: number
   setEnginePreference: (engine: EnginePreference) => void
-  setTargetFormat: (format: TargetFormat) => void
-  setOutputDirectory: (directory: string) => void
   dismissNotice: () => void
   dismissOperationalError: () => void
   clearOperationalError: (operation?: OperationalErrorOperation) => void
@@ -110,6 +100,8 @@ interface ResetQueueOptions {
   invalidatePendingIntake?: boolean
 }
 
+const TARGET_FORMAT: TargetFormat = 'pdf'
+
 let nextItemCounter = 1
 
 function createQueueItem(file: FileMetadata): QueueItem {
@@ -137,7 +129,6 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     setQueue(next)
   }, [])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
-  const [targetFormat, setTargetFormat] = useState<TargetFormat>('pdf')
 
   const [isConverting, setIsConverting] = useState(false)
   const [isCancelling, setIsCancelling] = useState(false)
@@ -496,7 +487,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         submitted,
         enginePreference,
         outputDirectory,
-        targetFormat
+        TARGET_FORMAT
       )
       const { ids, requests } = submission
       activeRunRef.current = { ids, completedIds: new Set(), cancelPending: false }
@@ -538,8 +529,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       invalidateIntake,
       outputDirectory,
       publishQueue,
-      setNotice,
-      targetFormat
+      setNotice
     ]
   )
 
@@ -562,7 +552,6 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   }, [actions.canCancel])
 
   const summary = useMemo(() => summarizeBatch(items), [items])
-  const formatBreakdown = useMemo(() => getFormatBreakdown(items), [items])
   const duplicateIds = useMemo(() => findDuplicateOutputNames(items), [items])
 
   const dismissNotice = useCallback((): void => {
@@ -581,42 +570,25 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     [actions.canChangeEngine, onEnginePreferenceChange]
   )
 
-  const setOutputDirectory = useCallback(
-    (directory: string): void => {
-      if (!actions.canChangeDirectory || activeRunRef.current !== null) return
-      onOutputDirectoryChange(directory)
-    },
-    [actions.canChangeDirectory, onOutputDirectoryChange]
-  )
-
   return {
     items,
     conversionState,
     summary,
-    formatBreakdown,
     duplicateIds,
     selectedIds,
     removingIds,
     actions,
-    retryableCount: actions.retryableCount,
     hasAvailableEngine,
-    enginePreference,
-    targetFormat,
-    outputDirectory,
-    isConverting,
+    targetFormat: TARGET_FORMAT,
     isCancelling,
     isRetrying,
-    hasRunBatch,
     batchError,
     operationalError,
     notice,
     dropFeedback,
-    resultDirectory,
     activeRunTotal,
     activeRunCompleted,
     setEnginePreference,
-    setTargetFormat,
-    setOutputDirectory,
     dismissNotice,
     dismissOperationalError,
     clearOperationalError: clearOperationalErrorByOp,

@@ -9,7 +9,7 @@ import {
 import { FolderOpenIcon, RefreshIcon } from './Icons'
 import { Tooltip } from './Tooltip'
 
-export interface ConversionActionsProps extends ConversionActionPresentationInput {
+interface ConversionActionsProps extends ConversionActionPresentationInput {
   onStartConversion: () => void
   onCancelConversion: () => void
   onRetryFailed: () => void

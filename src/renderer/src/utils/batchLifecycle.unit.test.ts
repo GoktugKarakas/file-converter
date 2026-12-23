@@ -20,7 +20,6 @@ import {
   formatCompactPath,
   formatFileSize,
   formatFooterStatus,
-  getFormatBreakdown,
   getRetryableIds,
   summarizeBatch
 } from './batchLifecycle'
@@ -154,7 +153,6 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
 
     const collisions = findDuplicateOutputNames(items)
     assert.deepEqual(Array.from(collisions).sort(), ['1', '3'])
-    assert.deepEqual(getFormatBreakdown(items), ['DOCX', 'PPTX', 'XLSX'])
   })
 
   test('selects only failed and cancelled rows for retry', () => {

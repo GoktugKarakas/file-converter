@@ -1,12 +1,13 @@
 import type { ConversionState } from '../../../shared/conversion'
 import {
   type BatchQueue,
+  type FolderActions,
   getRetryableIds,
   remainingItems,
   resolveFolderActions
 } from './batchLifecycle'
 
-interface ActionContext {
+export interface BatchActionContext {
   state: ConversionState
   queue: BatchQueue
   outputDirectory: string
@@ -25,8 +26,7 @@ export interface BatchActions {
   canChangeEngine: boolean
   canChangeDirectory: boolean
   editableIds: ReadonlySet<string>
-  retryableCount: number
-  folders: ReturnType<typeof resolveFolderActions>
+  folders: FolderActions
 }
 
 export function getBatchActions({
@@ -36,7 +36,7 @@ export function getBatchActions({
   resultDirectory,
   hasAvailableEngine,
   isCancelling
-}: ActionContext): BatchActions {
+}: BatchActionContext): BatchActions {
   const running = state === 'converting'
   const canAdd = state === 'idle' || state === 'ready'
   const canRun = Boolean(outputDirectory) && hasAvailableEngine
@@ -59,7 +59,6 @@ export function getBatchActions({
     canChangeEngine: canAdd || canHaveRetries,
     canChangeDirectory: !running,
     editableIds,
-    retryableCount: retryableIds.length,
     folders: resolveFolderActions(state, outputDirectory, resultDirectory)
   }
 }

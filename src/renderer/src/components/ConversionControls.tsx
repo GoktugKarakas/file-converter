@@ -6,7 +6,7 @@ interface ConversionControlsProps {
   engineStatuses: readonly EngineStatus[]
   targetFormat: TargetFormat
   dismissShortcut: string
-  disabled: boolean
+  disabled?: boolean
   onEngineChange: (value: EnginePreference) => void
 }
 
@@ -15,7 +15,7 @@ export function ConversionControls({
   engineStatuses,
   targetFormat,
   dismissShortcut,
-  disabled,
+  disabled = false,
   onEngineChange
 }: ConversionControlsProps): React.JSX.Element {
   return (

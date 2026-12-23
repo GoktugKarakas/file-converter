@@ -6,7 +6,7 @@ import { AnimatedCheckCircleIcon, FilesStackIcon, FileXIcon, UploadArrowIcon } f
 import { Tooltip } from './Tooltip'
 
 interface DropZoneProps {
-  disabled: boolean
+  disabled?: boolean
   compact?: boolean
   feedback: DropZoneFeedback
   addFilesShortcut: string
@@ -17,7 +17,7 @@ interface DropZoneProps {
 type DragVisualState = 'idle' | 'valid' | 'invalid'
 
 export function DropZone({
-  disabled,
+  disabled = false,
   compact = false,
   feedback,
   addFilesShortcut,

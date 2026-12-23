@@ -261,16 +261,6 @@ export function findDuplicateOutputNames(
   return collidingIds
 }
 
-export function getFormatBreakdown(items: readonly QueueItem[]): string[] {
-  const formats = new Set<string>()
-  for (const item of items) {
-    if (item.extension) {
-      formats.add(item.extension.toUpperCase())
-    }
-  }
-  return Array.from(formats).sort()
-}
-
 export interface BatchQueue {
   items: QueueItem[]
   removingIds: Set<string>

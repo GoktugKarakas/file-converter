@@ -32,7 +32,7 @@ export function useAppSettings(): UseAppSettingsResult {
     settingsRef.current = settings
   }, [settings])
 
-  const persistPatch = useCallback((patch: Partial<AppSettings>): void => {
+  const updateSettings = useCallback((patch: Partial<AppSettings>): void => {
     const next = sanitizeSettings(patch, settingsRef.current)
     settingsRef.current = next
     setSettings(next)
@@ -48,13 +48,6 @@ export function useAppSettings(): UseAppSettingsResult {
       })
   }, [])
 
-  const updateSettings = useCallback(
-    (patch: Partial<AppSettings>): void => {
-      persistPatch(patch)
-    },
-    [persistPatch]
-  )
-
   const updateKeybind = useCallback(
     (action: KeybindAction, shortcut: string, swapWithAction?: KeybindAction): void => {
       const currentKeybinds = settingsRef.current.keybinds
@@ -66,30 +59,30 @@ export function useAppSettings(): UseAppSettingsResult {
       if (swapWithAction && swapWithAction !== action) {
         nextKeybinds[swapWithAction] = previousShortcut
       }
-      persistPatch({ keybinds: nextKeybinds })
+      updateSettings({ keybinds: nextKeybinds })
     },
-    [persistPatch]
+    [updateSettings]
   )
 
   const resetKeybinds = useCallback((): void => {
-    persistPatch({ keybinds: { ...DEFAULT_KEYBINDS } })
-  }, [persistPatch])
+    updateSettings({ keybinds: { ...DEFAULT_KEYBINDS } })
+  }, [updateSettings])
 
   const zoomIn = useCallback((): void => {
     const nextZoom = stepZoomPercent(settingsRef.current.zoomPercent, 'in')
     if (nextZoom === settingsRef.current.zoomPercent) return
-    persistPatch({ zoomPercent: nextZoom })
-  }, [persistPatch])
+    updateSettings({ zoomPercent: nextZoom })
+  }, [updateSettings])
 
   const zoomOut = useCallback((): void => {
     const nextZoom = stepZoomPercent(settingsRef.current.zoomPercent, 'out')
     if (nextZoom === settingsRef.current.zoomPercent) return
-    persistPatch({ zoomPercent: nextZoom })
-  }, [persistPatch])
+    updateSettings({ zoomPercent: nextZoom })
+  }, [updateSettings])
 
   const resetZoom = useCallback((): void => {
-    persistPatch({ zoomPercent: 100 })
-  }, [persistPatch])
+    updateSettings({ zoomPercent: 100 })
+  }, [updateSettings])
 
   useEffect(() => {
     let active = true
@@ -187,10 +180,10 @@ export function useAppSettings(): UseAppSettingsResult {
   const chooseDefaultOutputDirectory = useCallback(async (): Promise<DirectorySelectionResult> => {
     const result = await selectDirectorySafely(() => window.api.selectOutputDirectory())
     if (result.status === 'selected') {
-      persistPatch({ defaultOutputDirectory: result.directory })
+      updateSettings({ defaultOutputDirectory: result.directory })
     }
     return result
-  }, [persistPatch])
+  }, [updateSettings])
 
   return {
     settings,
