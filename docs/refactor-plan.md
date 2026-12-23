@@ -1,6 +1,6 @@
 # Incremental renderer refactoring plan
 
-**Status — Proposed.** This document records the static review and proposed work. Implementation requires approval under [AGENTS.md](../AGENTS.md). Timing-dependent failures have not been reproduced at runtime.
+**Status — Implemented.** This historical plan records the original findings and acceptance criteria. The checklists do not certify runtime verification. See the [architecture](architecture.md) for current ownership and file locations.
 
 ## Scope and findings
 
@@ -36,7 +36,7 @@ Keep task numbers stable for review. Work through 01, 02 and 03 together as sepa
 
 ### 01 — Establish regression coverage
 
-Existing [lifecycle tests](../src/renderer/src/utils/batchLifecycle.unit.test.ts) and [shortcut tests](../src/renderer/src/utils/keybinds.unit.test.ts) cover pure functions. Audit them first and fill gaps using the existing infrastructure. Document manual scenarios for hook interactions that cannot be exercised directly. Add defect-specific tests with each fix so this baseline passes independently.
+Existing [lifecycle tests](../src/renderer/src/utils/__tests__/batchLifecycle.unit.test.ts) and [shortcut tests](../src/renderer/src/utils/__tests__/keybinds.unit.test.ts) cover pure functions. Audit them first and fill gaps using the existing infrastructure. Document manual scenarios for hook interactions that cannot be exercised directly. Add defect-specific tests with each fix so this baseline passes independently.
 
 [The unit script](../package.json#L31) uses Node tests through tsx. The [Node project](../tsconfig.node.json) includes renderer tests, utilities and types. The [web project](../tsconfig.web.json) excludes test files. There is no DOM or hook harness. The first three checks below already have coverage in the lifecycle suite (lines 33–202). Verify it and add only missing cases. A coverage inventory alone is sufficient if no gaps emerge.
 
@@ -220,7 +220,7 @@ Exercise the relevant desktop workflows during each task and repeat the full seq
 
 ## Review dispositions and deferred work
 
-The [independent review](refactor-review.md) identified additional issues outside this behavior-preserving sequence. Track them separately.
+The independent review identified additional issues outside this behavior-preserving sequence. Track them separately.
 
 - **Settings reliability** — Late hydration can overwrite intervening edits. Persistence failures are swallowed and cache responses can diverge from optimistic state. Define recovery and reconciliation before changing that policy. Directory picker rejection is already covered by 03.
 - **Intake and display** — Verify Linux case-sensitive names against the manager, macro-enabled MIME hover feedback against supported extensions, stale invalid hover messages and long errors under the 160 px row cap. The cap creates a clipping risk. Actual clipping depends on content and layout.

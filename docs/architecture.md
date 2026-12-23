@@ -94,14 +94,22 @@ Both adapters implement `ConversionEngine` (`id`, `isAvailable()`, `supports(sou
 
 ### 3.6 Renderer (`src/renderer/src/`)
 
-- **`App.tsx`:** Composes controlled views, marks background regions `inert` while `KeybindsModal` is open, coordinates global overlays, and applies layered dismissal priority (`recording` → open `EngineSelect` menu → `KeybindsModal` → `SettingsDrawer` → operational error → info notice → queue selection).
+- **`App.tsx`:** Connects settings, metadata and the batch hook to the title bar, conversion workspace, drawer, footer and shortcut modal. Coordinates queue focus, shortcut commands and directory error dismissal across sections. It marks background regions `inert` while `KeybindsModal` is open, coordinates global overlays, and applies layered dismissal priority (`recording` → open `EngineSelect` menu → `KeybindsModal` → `SettingsDrawer` → operational error → info notice → queue selection).
 - **Hooks (`hooks/`):**
-  - `useAppSettings`: Hydrates settings from `window.api.getSettings()` (using `localStorage` only as an instant first-paint cache), applies theme/zoom effects, manages preference/keybind updates, and wraps default directory selection (`chooseDefaultOutputDirectory`).
+  - `useAppSettings`: Hydrates settings from `window.api.getSettings()` (using `localStorage` only as an instant first-paint cache), applies theme/zoom effects, manages preference/keybind updates, and owns the settings cache, default directory picker and drawer-specific directory error. Cancelling the picker leaves feedback unchanged.
   - `useAppMetadata`: Fetches engine statuses and runtime `appVersion` independently, ignoring late responses after unmount. Empty engine statuses optimistically allow conversion while discovery is pending or unavailable, so **Ready does not confirm engine detection**.
+  - `usePreventFileNavigation`: Prevents browser navigation on dragover and drop for the lifetime of App, even when the drop zone is hidden.
   - `useConversionBatch`: Single owner of queue items, `MAX_BATCH_SIZE` capacity enforcement, stable ID tracking across 150 ms exit animations and async intake invalidation, selection, active-run progress/cancellation, partial retries, operational vs. batch/row error separation, and per-submission preference/destination capture with `resultDirectory` independent of live setting changes.
   - `useKeyboardShortcuts`: Maintains a single `window` keydown listener (`useEffectEvent`) dispatching user-configurable `settings.keybinds`, blocking background commands when `KeybindsModal` is open, and requiring queue focus for queue selection/deletion shortcuts. Capture-phase listeners in `KeybindsModal` and `EngineSelect` handle local shortcut recording and open dropdown dismissal.
-- **Pure Utilities (`utils/`):** `batchLifecycle.ts`, `batchActions.ts`, `conversionActions.ts`, `operationalErrors.ts`, `keybinds.ts`, `colorContrast.ts`, `settingsStorage.ts`.
-- **Components (`components/`):** `TitleBar`, `DropZone` (4 states), `ConversionControls`, `EngineSelect`, `ConversionProgressCard`, `BatchSummaryBanner`, `NoticeBanner`, `FileQueue`, `OutputDirectoryRow`, `ConversionActions`, `SettingsDrawer`, `KeybindsModal`, `FooterBar`, `Tooltip`, and `Icons`.
+- **Components (`components/`)** — `ConversionWorkspace` composes file intake, progress, summary, engine controls, notices, the queue, the configured directory and conversion actions. It consumes a type-only `ConversionWorkspaceBatch` contract from the batch hook and passes focused props to child components. The hook result extends this contract with application commands such as clearing the queue. App coordinates clearing with drawer feedback. The workspace holds no separate queue or run state.
+- **Utilities (`utils/`)** — `batchLifecycle.ts` derives state and handles queue transitions. `batchActions.ts` defines eligibility, including whether the selection contains editable rows. Buttons and shortcuts use the same primary command in the batch hook to start or retry. `conversionActions.ts` derives button presentation. `operationalErrors.ts`, `keybinds.ts` and `colorContrast.ts` handle feedback, shortcuts and contrast calculations.
+- **Types (`types/ui.ts`)** — Shared renderer data includes queue items, summaries, drop feedback and footer status. Component props and hook interfaces stay with their owners.
+
+#### Dependency direction and tests
+
+App composes components and calls hooks. Components and hooks can use renderer utilities, renderer types and shared contracts. Utilities do not import React, components or hooks. Hooks own application effects and access privileged operations through the preload bridge. The title bar uses the same bridge for native window controls. Local menu and recording listeners stay with their components.
+
+Renderer unit tests live beside their subjects in `hooks/__tests__/` and `utils/__tests__/`. The recursive npm scripts distinguish `*.unit.test.ts` from `*.integration.test.ts`. The Node TypeScript project checks renderer tests and the web project excludes them.
 
 ## 4. Packaging & Runtime Boundaries
 
