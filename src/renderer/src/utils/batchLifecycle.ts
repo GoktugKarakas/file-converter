@@ -1,4 +1,5 @@
 import {
+  MAX_BATCH_SIZE,
   SOURCE_FORMATS,
   type BatchItemResult,
   type BatchProgressEvent,
@@ -147,6 +148,17 @@ export function summarizeBatch(items: readonly QueueItem[]): BatchSummary {
     converting,
     enginesUsed: Array.from(engines)
   }
+}
+
+export function classifyQueueAddition(
+  queue: BatchQueue,
+  incoming: readonly FileMetadata[]
+): IncomingFilesClassification & { overCapacity: number } {
+  const existing = queue.hasRunBatch ? [] : remainingItems(queue)
+  const classified = classifyIncomingFiles(incoming, new Set(existing.map((item) => item.path)))
+  const available = Math.max(0, MAX_BATCH_SIZE - existing.length)
+  const accepted = classified.accepted.slice(0, available)
+  return { ...classified, accepted, overCapacity: classified.accepted.length - accepted.length }
 }
 
 export function classifyIncomingFiles(

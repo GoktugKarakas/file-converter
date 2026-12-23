@@ -1,3 +1,5 @@
+export const MAX_BATCH_SIZE = 100
+
 export const SUPPORTED_FORMATS = ['docx', 'pdf', 'xlsx', 'pptx'] as const
 
 export type SupportedFormat = (typeof SUPPORTED_FORMATS)[number]

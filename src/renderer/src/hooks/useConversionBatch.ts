@@ -1,5 +1,6 @@
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { MAX_BATCH_SIZE } from '../../../shared/conversion'
 import type {
   BatchProgressEvent,
   ConversionRequest,
@@ -17,7 +18,7 @@ import {
   prepareBatch,
   remainingItems,
   applyBatchResultsToQueue,
-  classifyIncomingFiles,
+  classifyQueueAddition,
   deriveConversionState,
   findDuplicateOutputNames,
   getFormatBreakdown,
@@ -223,10 +224,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       if (incoming.length === 0) return
 
       const current = queueRef.current
-      const existingPaths = new Set(
-        current.hasRunBatch ? [] : remainingItems(current).map((item) => item.path)
-      )
-      const classification = classifyIncomingFiles(incoming, existingPaths)
+      const classification = classifyQueueAddition(current, incoming)
 
       const noticeParts: string[] = []
       if (classification.unsupported.length > 0) {
@@ -242,6 +240,12 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       if (classification.duplicates > 0) {
         noticeParts.push(
           `Skipped ${classification.duplicates} duplicate file${classification.duplicates === 1 ? '' : 's'}`
+        )
+      }
+      if (classification.overCapacity > 0) {
+        const count = classification.overCapacity
+        noticeParts.push(
+          `Skipped ${count} file${count === 1 ? '' : 's'} because the queue limit is ${MAX_BATCH_SIZE} files`
         )
       }
       const notice = noticeParts.length > 0 ? noticeParts.join(' · ') : null
@@ -298,6 +302,13 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         } catch {
           // Skip files without resolvable local paths.
         }
+      }
+
+      if (paths.length > MAX_BATCH_SIZE) {
+        const message = `Drop rejected. Drop up to ${MAX_BATCH_SIZE} files at a time.`
+        setNotice(message)
+        showDropFeedback({ kind: 'invalid', message }, 2000)
+        return
       }
 
       if (paths.length === 0) {
