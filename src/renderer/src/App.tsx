@@ -85,8 +85,8 @@ export default function App(): React.JSX.Element {
     removeItem,
     removeSelectedItems,
     clearQueue,
-    startConversion,
-    retryFailed,
+    hasEditableSelection,
+    runPrimaryAction,
     cancelConversion
   } = useConversionBatch({
     enginePreference: preferredEngine,
@@ -109,14 +109,6 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const { folders, canConvert, canRetry, canClear } = actions
-
-  const handlePrimaryAction = useCallback((): void => {
-    if (canConvert) {
-      void startConversion()
-    } else if (canRetry) {
-      void retryFailed()
-    }
-  }, [canConvert, canRetry, retryFailed, startConversion])
 
   const handleChooseDefaultOutputDirectory = useCallback(async (): Promise<void> => {
     const result = await chooseDefaultOutputDirectory()
@@ -158,12 +150,12 @@ export default function App(): React.JSX.Element {
     keybinds,
     keybindsOpen,
     queueContainerRef,
-    hasQueueSelection: [...selectedIds].some((id) => actions.editableIds.has(id)),
+    hasQueueSelection: hasEditableSelection,
     onAddFiles: () => void addFilesFromPicker(),
     onOpenOutputFolder: () => {
       void openOutputFolder(folders.shortcut)
     },
-    onPrimaryAction: handlePrimaryAction,
+    onPrimaryAction: () => void runPrimaryAction(),
     onToggleSettings: () => setSettingsOpen((prev) => !prev),
     onOpenKeybinds: () => setKeybindsOpen((prev) => !prev),
     onSelectAllQueue: selectAllItems,
@@ -282,9 +274,9 @@ export default function App(): React.JSX.Element {
               isCancelling={isCancelling}
               startConversionShortcut={keybinds.startConversion}
               openOutputDirectoryShortcut={keybinds.openOutputDirectory}
-              onStartConversion={() => void startConversion()}
+              onStartConversion={() => void runPrimaryAction()}
               onCancelConversion={() => void cancelConversion()}
-              onRetryFailed={() => void retryFailed()}
+              onRetryFailed={() => void runPrimaryAction()}
               onClearQueue={handleClearQueue}
               onOpenOutputFolder={() => void openOutputFolder(folders.result)}
             />

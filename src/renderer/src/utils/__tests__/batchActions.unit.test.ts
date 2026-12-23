@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { ConversionState } from '../../../../shared/conversion'
 import type { QueueItem } from '../../types/ui'
-import { getBatchActions } from '../batchActions'
+import { getBatchActions, hasEditableSelection } from '../batchActions'
 import { resolveEffectiveEngine } from '../batchLifecycle'
 
 function row(status: QueueItem['status']): QueueItem {
@@ -39,6 +39,13 @@ function actions(
 }
 
 describe('batch actions', () => {
+  test('deletion requires a selected editable row outside the removal animation', () => {
+    const { editableIds } = actions('partial', ['failed'])
+    assert.equal(hasEditableSelection(new Set(), editableIds), false)
+    assert.equal(hasEditableSelection(new Set(['completed', 'failed']), editableIds), false)
+    assert.equal(hasEditableSelection(new Set(['completed', 'cancelled']), editableIds), true)
+  })
+
   for (const state of Object.keys(rows) as ConversionState[]) {
     test(state, () => {
       const result = actions(state)

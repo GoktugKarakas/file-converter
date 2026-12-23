@@ -10,7 +10,7 @@ import type {
   TargetFormat
 } from '../../../shared/conversion'
 import type { BatchSummary, DropZoneFeedback, QueueItem } from '../types/ui'
-import { getBatchActions, type BatchActions } from '../utils/batchActions'
+import { getBatchActions, hasEditableSelection, type BatchActions } from '../utils/batchActions'
 import {
   type BatchQueue,
   applyBatchFailureToQueue,
@@ -82,8 +82,8 @@ export interface UseConversionBatchResult {
   removeItem: (id: string) => void
   removeSelectedItems: () => void
   clearQueue: () => void
-  startConversion: () => Promise<void>
-  retryFailed: () => Promise<void>
+  hasEditableSelection: boolean
+  runPrimaryAction: () => Promise<void>
   cancelConversion: () => Promise<void>
 }
 
@@ -533,8 +533,10 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     ]
   )
 
-  const startConversion = useCallback(() => runBatch(false), [runBatch])
-  const retryFailed = useCallback(() => runBatch(true), [runBatch])
+  const runPrimaryAction = useCallback(
+    () => runBatch(actions.canRetry),
+    [actions.canRetry, runBatch]
+  )
 
   const cancelConversion = useCallback(async (): Promise<void> => {
     // A late cancellation rejection must not unlock a newer run.
@@ -602,8 +604,8 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     removeItem,
     removeSelectedItems,
     clearQueue,
-    startConversion,
-    retryFailed,
+    hasEditableSelection: hasEditableSelection(selectedIds, actions.editableIds),
+    runPrimaryAction,
     cancelConversion
   }
 }

@@ -62,3 +62,13 @@ export function getBatchActions({
     folders: resolveFolderActions(state, outputDirectory, resultDirectory)
   }
 }
+
+export function hasEditableSelection(
+  selectedIds: ReadonlySet<string>,
+  editableIds: ReadonlySet<string>
+): boolean {
+  for (const id of selectedIds) {
+    if (editableIds.has(id)) return true
+  }
+  return false
+}
