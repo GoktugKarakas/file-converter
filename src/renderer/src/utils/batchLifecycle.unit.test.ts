@@ -7,6 +7,9 @@ import {
   applyBatchProgress,
   finishRemoval,
   prepareBatch,
+  createSubmission,
+  successfulDirectory,
+  resolveFolderActions,
   applyBatchResultsToQueue,
   classifyIncomingFiles,
   deriveConversionState,
@@ -419,5 +422,62 @@ describe('formatting helpers', () => {
     assert.equal(formatFileSize(Math.round(1.8 * 1024 * 1024)), '1.8 MB')
     assert.equal(formatCompactPath('C:\\Users\\Alice\\Documents\\Converted'), 'Documents/Converted')
     assert.equal(formatCompactPath('/home/alice/out'), 'alice/out')
+  })
+})
+
+describe('submitted configuration', () => {
+  const initial = [makeItem({ id: 'first' }), makeItem({ id: 'second', path: 'second.docx' })]
+  const run = createSubmission(initial, 'auto', 'A', 'pdf')
+  const success = (outputPath: string): BatchItemResult => ({
+    success: true,
+    result: { inputPath: 'report.docx', outputPath, engine: 'ms-office' }
+  })
+  const failure: BatchItemResult = {
+    success: false,
+    request: run.requests[1],
+    error: 'Conversion failed'
+  }
+  const partial = applyBatchResultsToQueue(initial, run.ids, [success('A/report.pdf'), failure])
+  const previous = successfulDirectory(partial, run, '')
+  const { items, submitted } = prepareBatch(
+    { items: partial, removingIds: new Set(), hasRunBatch: true },
+    true
+  )
+  const retry = createSubmission(submitted, 'ms-office', 'B', 'pdf')
+
+  test('each submission keeps its preference and destination', () => {
+    assert.equal(run.enginePreference, 'auto')
+    assert.deepEqual(
+      run.requests.map((request) => request.outputDirectory),
+      ['A', 'A']
+    )
+    assert.equal(retry.enginePreference, 'ms-office')
+    assert.deepEqual(retry.requests, [
+      { inputPath: 'second.docx', outputDirectory: 'B', targetFormat: 'pdf' }
+    ])
+    assert.equal(previous, 'A')
+  })
+
+  test('only new successes change the result folder and earlier paths survive', () => {
+    const failed = applyBatchResultsToQueue(items, retry.ids, [
+      { ...failure, request: retry.requests[0] }
+    ])
+    assert.equal(successfulDirectory(failed, retry, previous), 'A')
+    assert.equal(failed[0].outputPath, 'A/report.pdf')
+    const completed = applyBatchResultsToQueue(items, retry.ids, [success('B/second.pdf')])
+    assert.equal(successfulDirectory(completed, retry, previous), 'B')
+    assert.deepEqual(
+      completed.map((item) => item.outputPath),
+      ['A/report.pdf', 'B/second.pdf']
+    )
+  })
+
+  test('the shortcut follows the result button when present and the configured folder otherwise', () => {
+    for (const state of ['partial', 'completed'] as const) {
+      assert.deepEqual(resolveFolderActions(state, 'B', previous), { result: 'A', shortcut: 'A' })
+    }
+    for (const state of ['idle', 'ready', 'converting', 'failed'] as const) {
+      assert.deepEqual(resolveFolderActions(state, 'B', previous), { result: '', shortcut: 'B' })
+    }
   })
 })

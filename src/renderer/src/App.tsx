@@ -18,6 +18,7 @@ import { useAppMetadata } from './hooks/useAppMetadata'
 import { useAppSettings } from './hooks/useAppSettings'
 import { useConversionBatch } from './hooks/useConversionBatch'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
+import { resolveFolderActions } from './utils/batchLifecycle'
 import { formatShortcutDisplay } from './utils/keybinds'
 
 export default function App(): React.JSX.Element {
@@ -80,6 +81,12 @@ export default function App(): React.JSX.Element {
   const isPartial = conversionState === 'partial'
   const isFailed = conversionState === 'failed'
   const isFinishedWithIssues = isPartial || isFailed
+
+  const folders = resolveFolderActions(
+    conversionState,
+    batch.outputDirectory,
+    batch.resultDirectory
+  )
 
   const canConvert =
     conversionState === 'ready' &&
@@ -146,7 +153,7 @@ export default function App(): React.JSX.Element {
     hasQueueSelection: batch.selectedIds.size > 0,
     onAddFiles: () => void batch.addFilesFromPicker(),
     onOpenOutputFolder: () => {
-      if (batch.outputDirectory) void batch.openOutputFolder()
+      void batch.openOutputFolder(folders.shortcut)
     },
     onPrimaryAction: handlePrimaryAction,
     onToggleSettings: () => setSettingsOpen((prev) => !prev),
@@ -263,9 +270,9 @@ export default function App(): React.JSX.Element {
               <OutputDirectoryRow
                 outputDirectory={batch.outputDirectory}
                 disabled={isConverting}
-                openShortcut={keybinds.openOutputDirectory}
+                openShortcut={folders.result ? undefined : keybinds.openOutputDirectory}
                 onChangeDirectory={() => void batch.chooseOutputDirectory()}
-                onOpenDirectory={() => void batch.openOutputFolder()}
+                onOpenDirectory={() => void batch.openOutputFolder(batch.outputDirectory)}
               />
             )}
 
@@ -312,15 +319,15 @@ export default function App(): React.JSX.Element {
                   Convert more
                 </button>
                 <Tooltip
-                  label="Open output folder"
+                  label={`Open latest successful output folder: ${folders.result}`}
                   shortcut={keybinds.openOutputDirectory}
                   position="top"
                   className="block w-full"
                 >
                   <button
                     type="button"
-                    disabled={!batch.outputDirectory}
-                    onClick={() => void batch.openOutputFolder()}
+                    disabled={!folders.result}
+                    onClick={() => void batch.openOutputFolder(folders.result)}
                     className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <FolderOpenIcon className="h-4 w-4" />
@@ -349,15 +356,15 @@ export default function App(): React.JSX.Element {
                   </button>
                 </Tooltip>
                 <Tooltip
-                  label="Open output folder"
+                  label={`Open latest successful output folder: ${folders.result}`}
                   shortcut={keybinds.openOutputDirectory}
                   position="top"
                   className="block w-full"
                 >
                   <button
                     type="button"
-                    disabled={!batch.outputDirectory}
-                    onClick={() => void batch.openOutputFolder()}
+                    disabled={!folders.result}
+                    onClick={() => void batch.openOutputFolder(folders.result)}
                     className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <FolderOpenIcon className="h-4 w-4" />

@@ -3,6 +3,7 @@ import {
   SOURCE_FORMATS,
   type BatchItemResult,
   type BatchProgressEvent,
+  type ConversionRequest,
   type ConversionState,
   type EnginePreference,
   type EngineStatus,
@@ -268,6 +269,47 @@ export function prepareBatch(
     !retryIds || retryIds.has(item.id) ? { ...item, status: 'pending', error: undefined } : item
   )
   return { items: pending, submitted }
+}
+
+interface BatchSubmission {
+  ids: string[]
+  requests: ConversionRequest[]
+  enginePreference: EnginePreference
+  outputDirectory: string
+}
+
+export function createSubmission(
+  submitted: readonly QueueItem[],
+  enginePreference: EnginePreference,
+  outputDirectory: string,
+  targetFormat: ConversionRequest['targetFormat']
+): BatchSubmission {
+  const requests = submitted.map(({ path }) => ({
+    inputPath: path,
+    outputDirectory,
+    targetFormat
+  }))
+  return { ids: submitted.map(({ id }) => id), requests, enginePreference, outputDirectory }
+}
+
+export function successfulDirectory(
+  items: readonly QueueItem[],
+  submission: BatchSubmission,
+  previous: string
+): string {
+  const ids = new Set(submission.ids)
+  return items.some((item) => ids.has(item.id) && item.status === 'completed')
+    ? submission.outputDirectory
+    : previous
+}
+
+export function resolveFolderActions(
+  state: ConversionState,
+  configured: string,
+  successful: string
+): { result: string; shortcut: string } {
+  const result = state === 'completed' || state === 'partial' ? successful : ''
+  return { result, shortcut: result || configured }
 }
 
 export function applyBatchProgress(

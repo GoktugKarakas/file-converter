@@ -5,7 +5,7 @@ import { Tooltip } from './Tooltip'
 interface OutputDirectoryRowProps {
   outputDirectory: string
   disabled: boolean
-  openShortcut: string
+  openShortcut?: string
   onChangeDirectory: () => void
   onOpenDirectory: () => void
 }
@@ -44,7 +44,12 @@ export function OutputDirectoryRow({
 
       <div className="flex shrink-0 items-center gap-2">
         {outputDirectory && (
-          <Tooltip label="Open output folder" shortcut={openShortcut} position="top" align="end">
+          <Tooltip
+            label={`Open folder for next conversion: ${outputDirectory}`}
+            shortcut={openShortcut}
+            position="top"
+            align="end"
+          >
             <button
               type="button"
               onClick={onOpenDirectory}

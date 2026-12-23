@@ -3,7 +3,6 @@ import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState 
 import { MAX_BATCH_SIZE } from '../../../shared/conversion'
 import type {
   BatchProgressEvent,
-  ConversionRequest,
   ConversionState,
   EnginePreference,
   EngineStatus,
@@ -16,6 +15,8 @@ import {
   applyBatchProgress,
   finishRemoval,
   prepareBatch,
+  createSubmission,
+  successfulDirectory,
   remainingItems,
   applyBatchResultsToQueue,
   classifyQueueAddition,
@@ -69,6 +70,7 @@ export interface UseConversionBatchResult {
   operationalError: OperationalError | null
   notice: string | null
   dropFeedback: DropZoneFeedback
+  resultDirectory: string
   activeRunTotal: number
   activeRunCompleted: number
   setEnginePreference: (engine: EnginePreference) => void
@@ -83,7 +85,7 @@ export interface UseConversionBatchResult {
   addFilesFromPicker: () => Promise<void>
   addFilesFromDrop: (fileList: FileList) => Promise<void>
   chooseOutputDirectory: () => Promise<void>
-  openOutputFolder: () => Promise<void>
+  openOutputFolder: (directory: string) => Promise<void>
   removeItem: (id: string) => void
   removeSelectedItems: () => void
   clearQueue: () => void
@@ -128,6 +130,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const [feedback, setFeedback] = useState(EMPTY_FEEDBACK)
   const { notice, error: operationalError } = feedback
   const [dropFeedback, setDropFeedback] = useState<DropZoneFeedback>(null)
+  const [resultDirectory, setResultDirectory] = useState('')
   const [activeRunTotal, setActiveRunTotal] = useState(0)
   const [activeRunCompleted, setActiveRunCompleted] = useState(0)
 
@@ -213,6 +216,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       setSelectedIds(new Set())
       setBatchError(null)
       setNotice(null)
+      setResultDirectory('')
       setActiveRunTotal(0)
       setActiveRunCompleted(0)
     },
@@ -354,15 +358,18 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     }
   }, [clearOperationalErrorByOp, isConverting, onOutputDirectoryChange, reportOperationalError])
 
-  const openOutputFolder = useCallback(async (): Promise<void> => {
-    if (!outputDirectory) return
-    try {
-      await window.api.openOutputDirectory(outputDirectory)
-      clearOperationalErrorByOp('open-output-directory')
-    } catch (err) {
-      reportOperationalError('open-output-directory', formatErrorMessage(err))
-    }
-  }, [clearOperationalErrorByOp, outputDirectory, reportOperationalError])
+  const openOutputFolder = useCallback(
+    async (directory: string): Promise<void> => {
+      if (!directory) return
+      try {
+        await window.api.openOutputDirectory(directory)
+        clearOperationalErrorByOp('open-output-directory')
+      } catch (err) {
+        reportOperationalError('open-output-directory', formatErrorMessage(err))
+      }
+    },
+    [clearOperationalErrorByOp, reportOperationalError]
+  )
 
   const animateRemoveIds = useCallback(
     (ids: string[]): void => {
@@ -434,13 +441,13 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       if (submittedIdsRef.current.length || !outputDirectory) return
       const { items, submitted } = prepareBatch(queueRef.current, retrying)
       if (!submitted.length) return
-      const requests: ConversionRequest[] = submitted.map((item) => ({
-        inputPath: item.path,
+      const submission = createSubmission(
+        submitted,
+        enginePreference,
         outputDirectory,
         targetFormat
-      }))
-
-      const ids = submitted.map((item) => item.id)
+      )
+      const { ids, requests } = submission
       submittedIdsRef.current = ids
       invalidateIntake()
       cancelRemovals()
@@ -456,7 +463,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       setNotice(null)
 
       try {
-        const results = await window.api.convertBatch(requests, enginePreference)
+        const results = await window.api.convertBatch(requests, submission.enginePreference)
         const current = queueRef.current
         publishQueue({ ...current, items: applyBatchResultsToQueue(current.items, ids, results) })
       } catch (err) {
@@ -473,6 +480,8 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
           )
         })
       } finally {
+        const settledItems = queueRef.current.items
+        setResultDirectory((previous) => successfulDirectory(settledItems, submission, previous))
         submittedIdsRef.current = []
         setIsConverting(false)
         setIsCancelling(false)
@@ -561,6 +570,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     operationalError,
     notice,
     dropFeedback,
+    resultDirectory,
     activeRunTotal,
     activeRunCompleted,
     setEnginePreference,
