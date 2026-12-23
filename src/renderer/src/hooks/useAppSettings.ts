@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { EngineStatus } from '../../../shared/conversion'
 import {
   DEFAULT_KEYBINDS,
   sanitizeSettings,
@@ -22,13 +21,11 @@ export interface UseAppSettingsResult {
   resetZoom: () => void
   engineStatuses: EngineStatus[]
   appVersion: string
-  chooseDefaultOutputDirectory: () => Promise<DirectorySelectionResult>
+  chooseDefaultOutputDirectory: () => Promise<string | null>
 }
 
 export function useAppSettings(): UseAppSettingsResult {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettingsCache())
-  const [engineStatuses, setEngineStatuses] = useState<EngineStatus[]>([])
-  const [appVersion, setAppVersion] = useState<string>('')
   const settingsRef = useRef<AppSettings>(settings)
   const hasMountedThemeRef = useRef(false)
   const themeTransitionTimerRef = useRef<number | null>(null)
@@ -126,22 +123,7 @@ export function useAppSettings(): UseAppSettingsResult {
       }
     }
 
-    const loadInitialMetadata = async (): Promise<void> => {
-      try {
-        const [statuses, version] = await Promise.all([
-          window.api.getEngineStatuses(),
-          window.api.getAppVersion()
-        ])
-        if (!active) return
-        setEngineStatuses(statuses)
-        setAppVersion(version)
-      } catch {
-        // Keep safe defaults if metadata IPC fails.
-      }
-    }
-
     void hydrateSettings()
-    void loadInitialMetadata()
 
     return () => {
       active = false
@@ -220,8 +202,6 @@ export function useAppSettings(): UseAppSettingsResult {
     zoomIn,
     zoomOut,
     resetZoom,
-    engineStatuses,
-    appVersion,
     chooseDefaultOutputDirectory
   }
 }

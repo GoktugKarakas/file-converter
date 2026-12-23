@@ -95,7 +95,8 @@ Both adapters implement `ConversionEngine` (`id`, `isAvailable()`, `supports(sou
 ### 3.6 Renderer (`src/renderer/src/`)
 
 - **`App.tsx` & Hooks (`hooks/`):**
-  - `useAppSettings`: Hydrates settings from `window.api.getSettings()` (using `localStorage` only as an instant first-paint cache), applies theme/zoom, fetches engine statuses and runtime `appVersion`.
+  - `useAppSettings`: Hydrates settings from `window.api.getSettings()` (using `localStorage` only as an instant first-paint cache), applies theme/zoom, and manages preference updates.
+  - `useAppMetadata`: Fetches engine statuses and runtime `appVersion` independently. Empty engine statuses optimistically allow conversion while discovery is pending or unavailable, so **Ready does not confirm engine detection**.
   - `useConversionBatch`: Manages queue items, drag-and-drop classification, duplicate stem warnings, animated add/remove, selection, live progress updates, partial retries, and cancellation. Engine preference and output directory bind directly to persistent settings.
   - `useKeyboardShortcuts`: Dynamic shortcut dispatcher driven by user-configurable `settings.keybinds`, paused while recording a new shortcut.
 - **Pure Utilities (`utils/`):** `batchLifecycle.ts`, `keybinds.ts`, `colorContrast.ts`, `settingsStorage.ts`.
