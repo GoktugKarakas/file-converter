@@ -22,7 +22,6 @@ import { formatShortcutDisplay } from './utils/keybinds'
 export default function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [keybindsOpen, setKeybindsOpen] = useState(false)
-  const [drawerDirectoryError, setDrawerDirectoryError] = useState<string | null>(null)
   const queueContainerRef = useRef<HTMLDivElement | null>(null)
 
   const {
@@ -33,6 +32,8 @@ export default function App(): React.JSX.Element {
     zoomIn,
     zoomOut,
     resetZoom,
+    drawerDirectoryError,
+    dismissDrawerDirectoryError,
     chooseDefaultOutputDirectory
   } = useAppSettings()
   const { engineStatuses, appVersion } = useAppMetadata(window.api)
@@ -47,7 +48,6 @@ export default function App(): React.JSX.Element {
 
   const handleOutputDirectoryChange = useCallback(
     (nextDirectory: string): void => {
-      setDrawerDirectoryError(null)
       updateSettings({ defaultOutputDirectory: nextDirectory })
     },
     [updateSettings]
@@ -120,11 +120,7 @@ export default function App(): React.JSX.Element {
 
   const handleChooseDefaultOutputDirectory = useCallback(async (): Promise<void> => {
     const result = await chooseDefaultOutputDirectory()
-    if (result.status === 'selected') {
-      setDrawerDirectoryError(null)
-      clearOperationalError('select-output-directory')
-    } else if (result.status === 'error') {
-      setDrawerDirectoryError(result.message)
+    if (result.status !== 'cancelled') {
       clearOperationalError('select-output-directory')
     }
   }, [chooseDefaultOutputDirectory, clearOperationalError])
@@ -132,8 +128,8 @@ export default function App(): React.JSX.Element {
   const handleClearQueue = useCallback((): void => {
     if (!canClear) return
     clearQueue()
-    setDrawerDirectoryError(null)
-  }, [canClear, clearQueue])
+    dismissDrawerDirectoryError()
+  }, [canClear, clearQueue, dismissDrawerDirectoryError])
 
   const handleEscape = useCallback((): void => {
     if (keybindsOpen) {
@@ -306,7 +302,7 @@ export default function App(): React.JSX.Element {
           onZoomOut={zoomOut}
           onResetZoom={resetZoom}
           outputDirectoryError={drawerDirectoryError}
-          onDismissOutputDirectoryError={() => setDrawerDirectoryError(null)}
+          onDismissOutputDirectoryError={dismissDrawerDirectoryError}
           onChooseDefaultOutputDirectory={() => void handleChooseDefaultOutputDirectory()}
         />
       </div>

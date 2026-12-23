@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   DEFAULT_KEYBINDS,
+  DEFAULT_SETTINGS,
   sanitizeSettings,
   stepZoomPercent,
   type AppSettings,
@@ -9,7 +10,29 @@ import {
   type KeybindMap
 } from '../../../shared/settings'
 import { type DirectorySelectionResult, selectDirectorySafely } from '../utils/operationalErrors'
-import { loadSettingsCache, saveSettingsCache } from '../utils/settingsStorage'
+
+const STORAGE_KEY = 'file-converter.settings.v1'
+
+function loadSettingsCache(): AppSettings {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) {
+      return { ...DEFAULT_SETTINGS, keybinds: { ...DEFAULT_KEYBINDS } }
+    }
+    const parsed: unknown = JSON.parse(raw)
+    return sanitizeSettings(parsed, DEFAULT_SETTINGS)
+  } catch {
+    return { ...DEFAULT_SETTINGS, keybinds: { ...DEFAULT_KEYBINDS } }
+  }
+}
+
+function saveSettingsCache(settings: AppSettings): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+  } catch {
+    // Ignore storage errors (e.g. quota exceeded or disabled storage).
+  }
+}
 
 export interface UseAppSettingsResult {
   settings: AppSettings
@@ -19,11 +42,15 @@ export interface UseAppSettingsResult {
   zoomIn: () => void
   zoomOut: () => void
   resetZoom: () => void
+  drawerDirectoryError: string | null
+  dismissDrawerDirectoryError: () => void
   chooseDefaultOutputDirectory: () => Promise<DirectorySelectionResult>
 }
 
 export function useAppSettings(): UseAppSettingsResult {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettingsCache())
+  const [drawerDirectoryError, setDrawerDirectoryError] = useState<string | null>(null)
+  const dismissDrawerDirectoryError = useCallback(() => setDrawerDirectoryError(null), [])
   const settingsRef = useRef<AppSettings>(settings)
   const hasMountedThemeRef = useRef(false)
   const themeTransitionTimerRef = useRef<number | null>(null)
@@ -33,6 +60,7 @@ export function useAppSettings(): UseAppSettingsResult {
   }, [settings])
 
   const updateSettings = useCallback((patch: Partial<AppSettings>): void => {
+    if (patch.defaultOutputDirectory !== undefined) setDrawerDirectoryError(null)
     const next = sanitizeSettings(patch, settingsRef.current)
     settingsRef.current = next
     setSettings(next)
@@ -181,6 +209,8 @@ export function useAppSettings(): UseAppSettingsResult {
     const result = await selectDirectorySafely(() => window.api.selectOutputDirectory())
     if (result.status === 'selected') {
       updateSettings({ defaultOutputDirectory: result.directory })
+    } else if (result.status === 'error') {
+      setDrawerDirectoryError(result.message)
     }
     return result
   }, [updateSettings])
@@ -193,6 +223,8 @@ export function useAppSettings(): UseAppSettingsResult {
     zoomIn,
     zoomOut,
     resetZoom,
+    drawerDirectoryError,
+    dismissDrawerDirectoryError,
     chooseDefaultOutputDirectory
   }
 }
