@@ -2,6 +2,7 @@ import type { RefObject } from 'react'
 
 import type { ConversionState, TargetFormat } from '../../../shared/conversion'
 import type { QueueItem } from '../types/ui'
+import type { BatchActions } from '../utils/batchActions'
 import { formatFileSize } from '../utils/batchLifecycle'
 import {
   AnimatedCheckCircleIcon,
@@ -18,6 +19,7 @@ import {
 import { Tooltip } from './Tooltip'
 
 interface FileQueueProps {
+  actions: BatchActions
   items: readonly QueueItem[]
   state: ConversionState
   targetFormat: TargetFormat
@@ -88,6 +90,7 @@ function renderStatusLabel(status: QueueItem['status']): React.JSX.Element {
 }
 
 export function FileQueue({
+  actions,
   items,
   state,
   targetFormat,
@@ -105,8 +108,6 @@ export function FileQueue({
 }: FileQueueProps): React.JSX.Element {
   const showStatuses =
     state === 'converting' || state === 'completed' || state === 'partial' || state === 'failed'
-  const canRemove = state !== 'converting' && state !== 'completed'
-  const canSelect = state !== 'converting'
 
   if (items.length === 0) {
     return (
@@ -132,7 +133,7 @@ export function FileQueue({
           </span>
         </div>
 
-        {state !== 'converting' && (
+        {actions.canClear && (
           <button
             type="button"
             onClick={onClearQueue}
@@ -145,12 +146,13 @@ export function FileQueue({
 
       <div
         ref={containerRef}
-        tabIndex={canSelect ? 0 : -1}
+        tabIndex={actions.editableIds.size ? 0 : -1}
         role="list"
         aria-label="Conversion queue"
         className="min-h-30 flex-1 divide-y divide-(--border-subtle) overflow-y-auto rounded-lg border border-(--border-subtle) bg-(--bg-surface)"
       >
         {items.map((item) => {
+          const canEdit = actions.editableIds.has(item.id)
           const isDuplicate = duplicateIds.has(item.id)
           const isSelected = selectedIds.has(item.id)
           const isExiting = removingIds.has(item.id)
@@ -160,11 +162,11 @@ export function FileQueue({
             <div
               key={item.id}
               role="listitem"
-              aria-selected={canSelect ? isSelected : undefined}
-              onClick={canSelect ? () => onToggleSelect(item.id) : undefined}
+              aria-selected={canEdit ? isSelected : undefined}
+              onClick={canEdit ? () => onToggleSelect(item.id) : undefined}
               className={`queue-item-row ${isExiting ? 'queue-item-exiting' : 'queue-item-enter'} ${
                 isSelected ? 'bg-(--accent-soft)' : 'hover:bg-(--bg-surface-hover)'
-              } ${canSelect ? 'cursor-pointer' : ''}`}
+              } ${canEdit ? 'cursor-pointer' : ''}`}
             >
               <div className="flex items-center gap-3 px-3.5 py-2.5">
                 {showStatuses ? renderStatusIcon(item.status) : renderFormatBadge(item.extension)}
@@ -203,7 +205,7 @@ export function FileQueue({
 
                 <div className="flex shrink-0 items-center gap-2">
                   {showStatuses && renderStatusLabel(item.status)}
-                  {canRemove && (
+                  {canEdit && (
                     <Tooltip label={`Remove ${item.name}`} position="top" align="end">
                       <button
                         type="button"
@@ -231,7 +233,7 @@ export function FileQueue({
         })}
       </div>
 
-      {state === 'ready' && (
+      {actions.canAdd && (
         <div className="flex shrink-0 items-center justify-between gap-2 text-[12px]">
           <Tooltip label="Add files" shortcut={addFilesShortcut} position="top" align="start">
             <button
@@ -247,7 +249,7 @@ export function FileQueue({
           <span className="tabular-nums text-(--text-secondary)">
             {selectedIds.size > 0
               ? `${selectedIds.size} selected · Press ${deleteShortcut} to remove`
-              : `${items.length} file${items.length === 1 ? '' : 's'} ready`}
+              : `${actions.editableIds.size} file${actions.editableIds.size === 1 ? '' : 's'} ready`}
           </span>
         </div>
       )}

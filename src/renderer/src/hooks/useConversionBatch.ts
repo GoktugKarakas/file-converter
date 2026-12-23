@@ -10,6 +10,7 @@ import type {
   TargetFormat
 } from '../../../shared/conversion'
 import type { BatchSummary, DropZoneFeedback, QueueItem } from '../types/ui'
+import { getBatchActions, type BatchActions } from '../utils/batchActions'
 import {
   type BatchQueue,
   applyBatchProgress,
@@ -23,7 +24,6 @@ import {
   deriveConversionState,
   findDuplicateOutputNames,
   getFormatBreakdown,
-  getRetryableIds,
   resolveEffectiveEngine,
   summarizeBatch
 } from '../utils/batchLifecycle'
@@ -57,6 +57,7 @@ export interface UseConversionBatchResult {
   duplicateIds: Set<string>
   selectedIds: Set<string>
   removingIds: Set<string>
+  actions: BatchActions
   retryableCount: number
   hasAvailableEngine: boolean
   enginePreference: EnginePreference
@@ -135,6 +136,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const [activeRunCompleted, setActiveRunCompleted] = useState(0)
 
   const submittedIdsRef = useRef<string[]>([])
+  const cancelPendingRef = useRef(false)
   const intakeVersion = useRef(0)
   const completedInRunRef = useRef<Set<string>>(new Set())
   const feedbackTimerRef = useRef<number | null>(null)
@@ -142,6 +144,29 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
 
   const { enginePreference, outputDirectory, onEnginePreferenceChange, onOutputDirectoryChange } =
     options
+
+  const conversionState = useMemo(
+    () => deriveConversionState(items, { isConverting, batchError, hasRunBatch }),
+    [batchError, hasRunBatch, isConverting, items]
+  )
+
+  const hasAvailableEngine = useMemo(
+    () => resolveEffectiveEngine(enginePreference, options.engineStatuses).available,
+    [enginePreference, options.engineStatuses]
+  )
+
+  const actions = useMemo(
+    () =>
+      getBatchActions({
+        state: conversionState,
+        queue,
+        outputDirectory,
+        resultDirectory,
+        hasAvailableEngine,
+        isCancelling
+      }),
+    [conversionState, queue, outputDirectory, resultDirectory, hasAvailableEngine, isCancelling]
+  )
 
   const showDropFeedback = useCallback((next: DropZoneFeedback, durationMs: number): void => {
     if (feedbackTimerRef.current !== null) {
@@ -274,7 +299,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   )
 
   const addFilesFromPicker = useCallback(async (): Promise<void> => {
-    if (submittedIdsRef.current.length) return
+    if (!actions.canPickFiles || submittedIdsRef.current.length) return
     const version = intakeVersion.current
     try {
       const selected = await window.api.selectFiles()
@@ -287,11 +312,11 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       if (version !== intakeVersion.current) return
       reportOperationalError('select-files', formatErrorMessage(err))
     }
-  }, [appendFiles, clearOperationalErrorByOp, reportOperationalError])
+  }, [actions.canPickFiles, appendFiles, clearOperationalErrorByOp, reportOperationalError])
 
   const addFilesFromDrop = useCallback(
     async (fileList: FileList): Promise<void> => {
-      if (submittedIdsRef.current.length) return
+      if (!actions.canAdd || submittedIdsRef.current.length) return
       const version = intakeVersion.current
       const files = Array.from(fileList)
       if (files.length === 0) return
@@ -344,11 +369,18 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         reportOperationalError('inspect-files', formatErrorMessage(err))
       }
     },
-    [appendFiles, clearOperationalErrorByOp, reportOperationalError, setNotice, showDropFeedback]
+    [
+      actions.canAdd,
+      appendFiles,
+      clearOperationalErrorByOp,
+      reportOperationalError,
+      setNotice,
+      showDropFeedback
+    ]
   )
 
   const chooseOutputDirectory = useCallback(async (): Promise<void> => {
-    if (isConverting) return
+    if (!actions.canChangeDirectory || submittedIdsRef.current.length) return
     const result = await selectDirectorySafely(() => window.api.selectOutputDirectory())
     if (result.status === 'selected') {
       onOutputDirectoryChange(result.directory)
@@ -356,7 +388,12 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     } else if (result.status === 'error') {
       reportOperationalError('select-output-directory', result.message)
     }
-  }, [clearOperationalErrorByOp, isConverting, onOutputDirectoryChange, reportOperationalError])
+  }, [
+    clearOperationalErrorByOp,
+    actions.canChangeDirectory,
+    onOutputDirectoryChange,
+    reportOperationalError
+  ])
 
   const openOutputFolder = useCallback(
     async (directory: string): Promise<void> => {
@@ -378,7 +415,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       const requested = new Set(ids)
       const exiting = new Set(
         remainingItems(current)
-          .filter((item) => requested.has(item.id))
+          .filter((item) => actions.editableIds.has(item.id) && requested.has(item.id))
           .map((item) => item.id)
       )
       if (!exiting.size) return
@@ -395,7 +432,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       }, 150)
       removalTimersRef.current.push(timer)
     },
-    [publishQueue, resetQueue]
+    [actions.editableIds, publishQueue, resetQueue]
   )
 
   const removeItem = useCallback(
@@ -410,35 +447,47 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     animateRemoveIds(Array.from(selectedIds))
   }, [animateRemoveIds, selectedIds])
 
-  const toggleSelectItem = useCallback((id: string): void => {
-    if (queueRef.current.removingIds.has(id)) return
-    setSelectedIds((previous) => {
-      const next = new Set(previous)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }, [])
+  const toggleSelectItem = useCallback(
+    (id: string): void => {
+      if (
+        submittedIdsRef.current.length ||
+        !actions.editableIds.has(id) ||
+        queueRef.current.removingIds.has(id)
+      ) {
+        return
+      }
+      setSelectedIds((previous) => {
+        const next = new Set(previous)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      })
+    },
+    [actions.editableIds]
+  )
 
   const selectAllItems = useCallback((): void => {
-    setSelectedIds(new Set(remainingItems(queueRef.current).map((item) => item.id)))
-  }, [])
+    if (submittedIdsRef.current.length || !actions.editableIds.size) return
+    const current = queueRef.current
+    setSelectedIds(new Set([...actions.editableIds].filter((id) => !current.removingIds.has(id))))
+  }, [actions.editableIds])
 
   const clearSelection = useCallback((): void => {
     setSelectedIds((previous) => (previous.size === 0 ? previous : new Set()))
   }, [])
 
   const clearQueue = useCallback((): void => {
-    if (submittedIdsRef.current.length) return
+    if (!actions.canClear || submittedIdsRef.current.length) return
     invalidateIntake()
     resetQueue([])
     setFeedback(resetFeedback())
     showDropFeedback(null, 0)
-  }, [invalidateIntake, resetQueue, showDropFeedback])
+  }, [actions.canClear, invalidateIntake, resetQueue, showDropFeedback])
 
   const runBatch = useCallback(
     async (retrying: boolean): Promise<void> => {
-      if (submittedIdsRef.current.length || !outputDirectory) return
+      if (submittedIdsRef.current.length) return
+      if (retrying ? !actions.canRetry : !actions.canConvert) return
       const { items, submitted } = prepareBatch(queueRef.current, retrying)
       if (!submitted.length) return
       const submission = createSubmission(
@@ -483,12 +532,15 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
         const settledItems = queueRef.current.items
         setResultDirectory((previous) => successfulDirectory(settledItems, submission, previous))
         submittedIdsRef.current = []
+        cancelPendingRef.current = false
         setIsConverting(false)
         setIsCancelling(false)
         setIsRetrying(false)
       }
     },
     [
+      actions.canRetry,
+      actions.canConvert,
       cancelRemovals,
       enginePreference,
       invalidateIntake,
@@ -503,29 +555,23 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const retryFailed = useCallback(() => runBatch(true), [runBatch])
 
   const cancelConversion = useCallback(async (): Promise<void> => {
-    if (!isConverting || isCancelling) return
+    // A late cancellation rejection must not unlock a newer run.
+    const run = submittedIdsRef.current
+    if (!actions.canCancel || !run.length || cancelPendingRef.current) return
+    cancelPendingRef.current = true
     setIsCancelling(true)
     try {
       await window.api.cancelConversion()
     } catch {
+      if (submittedIdsRef.current !== run) return
+      cancelPendingRef.current = false
       setIsCancelling(false)
     }
-  }, [isCancelling, isConverting])
-
-  const conversionState = useMemo(
-    () => deriveConversionState(items, { isConverting, batchError, hasRunBatch }),
-    [batchError, hasRunBatch, isConverting, items]
-  )
-
-  const hasAvailableEngine = useMemo(
-    () => resolveEffectiveEngine(enginePreference, options.engineStatuses).available,
-    [enginePreference, options.engineStatuses]
-  )
+  }, [actions.canCancel])
 
   const summary = useMemo(() => summarizeBatch(items), [items])
   const formatBreakdown = useMemo(() => getFormatBreakdown(items), [items])
   const duplicateIds = useMemo(() => findDuplicateOutputNames(items), [items])
-  const retryableCount = useMemo(() => getRetryableIds(remainingItems(queue)).length, [queue])
 
   const dismissNotice = useCallback((): void => {
     setFeedback(dismissInfoNotice)
@@ -537,16 +583,18 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
 
   const setEnginePreference = useCallback(
     (engine: EnginePreference): void => {
+      if (!actions.canChangeEngine || submittedIdsRef.current.length) return
       onEnginePreferenceChange(engine)
     },
-    [onEnginePreferenceChange]
+    [actions.canChangeEngine, onEnginePreferenceChange]
   )
 
   const setOutputDirectory = useCallback(
     (directory: string): void => {
+      if (!actions.canChangeDirectory || submittedIdsRef.current.length) return
       onOutputDirectoryChange(directory)
     },
-    [onOutputDirectoryChange]
+    [actions.canChangeDirectory, onOutputDirectoryChange]
   )
 
   return {
@@ -557,7 +605,8 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     duplicateIds,
     selectedIds,
     removingIds,
-    retryableCount,
+    actions,
+    retryableCount: actions.retryableCount,
     hasAvailableEngine,
     enginePreference,
     targetFormat,

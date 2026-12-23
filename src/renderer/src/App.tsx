@@ -18,7 +18,6 @@ import { useAppMetadata } from './hooks/useAppMetadata'
 import { useAppSettings } from './hooks/useAppSettings'
 import { useConversionBatch } from './hooks/useConversionBatch'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
-import { resolveFolderActions } from './utils/batchLifecycle'
 import { formatShortcutDisplay } from './utils/keybinds'
 
 export default function App(): React.JSX.Element {
@@ -74,7 +73,7 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
-  const { conversionState, summary } = batch
+  const { conversionState, summary, actions } = batch
   const isIdleOrReady = conversionState === 'idle' || conversionState === 'ready'
   const isConverting = conversionState === 'converting'
   const isCompleted = conversionState === 'completed'
@@ -82,34 +81,24 @@ export default function App(): React.JSX.Element {
   const isFailed = conversionState === 'failed'
   const isFinishedWithIssues = isPartial || isFailed
 
-  const folders = resolveFolderActions(
-    conversionState,
-    batch.outputDirectory,
-    batch.resultDirectory
-  )
-
-  const canConvert =
-    conversionState === 'ready' &&
-    summary.total > 0 &&
-    Boolean(batch.outputDirectory) &&
-    batch.hasAvailableEngine
-
+  const { folders, canConvert, canRetry } = actions
+  const fileCount = actions.editableIds.size
   const convertButtonLabel =
-    summary.total === 0
+    fileCount === 0
       ? 'Select files to convert'
       : !batch.outputDirectory
         ? 'Select an output folder'
         : !batch.hasAvailableEngine
           ? 'No conversion engine available'
-          : `Convert ${summary.total} file${summary.total === 1 ? '' : 's'}`
+          : `Convert ${fileCount} file${fileCount === 1 ? '' : 's'}`
 
   const handlePrimaryAction = useCallback((): void => {
     if (canConvert) {
       void batch.startConversion()
-    } else if (isFinishedWithIssues && batch.retryableCount > 0 && batch.hasAvailableEngine) {
+    } else if (canRetry) {
       void batch.retryFailed()
     }
-  }, [batch, canConvert, isFinishedWithIssues])
+  }, [batch, canConvert, canRetry])
 
   const handleDismissDrawerDirectoryError = useCallback((): void => {
     setDrawerDirectoryError(null)
@@ -127,7 +116,7 @@ export default function App(): React.JSX.Element {
   }, [batch, chooseDefaultOutputDirectory])
 
   const handleClearQueue = useCallback((): void => {
-    if (batch.isConverting) return
+    if (!batch.actions.canClear) return
     batch.clearQueue()
     setDrawerDirectoryError(null)
   }, [batch])
@@ -150,7 +139,7 @@ export default function App(): React.JSX.Element {
     keybinds: settings.keybinds,
     keybindsOpen,
     queueContainerRef,
-    hasQueueSelection: batch.selectedIds.size > 0,
+    hasQueueSelection: [...batch.selectedIds].some((id) => actions.editableIds.has(id)),
     onAddFiles: () => void batch.addFilesFromPicker(),
     onOpenOutputFolder: () => {
       void batch.openOutputFolder(folders.shortcut)
@@ -178,7 +167,7 @@ export default function App(): React.JSX.Element {
             {isIdleOrReady && (
               <div className="flex shrink-0 flex-col gap-4">
                 <DropZone
-                  disabled={isConverting}
+                  disabled={!actions.canAdd}
                   compact={batch.items.length > 0}
                   feedback={batch.dropFeedback}
                   addFilesShortcut={keybinds.addFiles}
@@ -191,7 +180,7 @@ export default function App(): React.JSX.Element {
                   enginePreference={batch.enginePreference}
                   engineStatuses={engineStatuses}
                   targetFormat={batch.targetFormat}
-                  disabled={isConverting}
+                  disabled={!actions.canChangeEngine}
                   onEngineChange={batch.setEnginePreference}
                 />
               </div>
@@ -222,7 +211,7 @@ export default function App(): React.JSX.Element {
                   enginePreference={batch.enginePreference}
                   engineStatuses={engineStatuses}
                   targetFormat={batch.targetFormat}
-                  disabled={false}
+                  disabled={!actions.canChangeEngine}
                   onEngineChange={batch.setEnginePreference}
                 />
               </div>
@@ -250,6 +239,7 @@ export default function App(): React.JSX.Element {
             )}
 
             <FileQueue
+              actions={actions}
               items={batch.items}
               state={conversionState}
               targetFormat={batch.targetFormat}
@@ -266,10 +256,10 @@ export default function App(): React.JSX.Element {
               onAddMoreFiles={() => void batch.addFilesFromPicker()}
             />
 
-            {!isConverting && (
+            {actions.canChangeDirectory && (
               <OutputDirectoryRow
                 outputDirectory={batch.outputDirectory}
-                disabled={isConverting}
+                disabled={!actions.canChangeDirectory}
                 openShortcut={folders.result ? undefined : keybinds.openOutputDirectory}
                 onChangeDirectory={() => void batch.chooseOutputDirectory()}
                 onOpenDirectory={() => void batch.openOutputFolder(batch.outputDirectory)}
@@ -300,7 +290,7 @@ export default function App(): React.JSX.Element {
               <div className="shrink-0">
                 <button
                   type="button"
-                  disabled={batch.isCancelling}
+                  disabled={!actions.canCancel}
                   onClick={() => void batch.cancelConversion()}
                   className="btn-interactive w-full rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-55"
                 >
@@ -313,6 +303,7 @@ export default function App(): React.JSX.Element {
               <div className="grid shrink-0 grid-cols-2 gap-3">
                 <button
                   type="button"
+                  disabled={!actions.canClear}
                   onClick={handleClearQueue}
                   className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                 >
@@ -347,7 +338,7 @@ export default function App(): React.JSX.Element {
                 >
                   <button
                     type="button"
-                    disabled={batch.retryableCount === 0 || !batch.hasAvailableEngine}
+                    disabled={!canRetry}
                     onClick={() => void batch.retryFailed()}
                     className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive) disabled:cursor-not-allowed disabled:opacity-55"
                   >
@@ -378,6 +369,7 @@ export default function App(): React.JSX.Element {
               <div className="grid shrink-0 grid-cols-2 gap-3">
                 <button
                   type="button"
+                  disabled={!actions.canClear}
                   onClick={handleClearQueue}
                   className="btn-interactive rounded-md border border-(--border) bg-(--bg-surface) px-4 py-2.5 text-[13px] font-medium text-(--text-primary) hover:border-(--border-strong) hover:bg-(--bg-interactive)"
                 >
@@ -391,7 +383,7 @@ export default function App(): React.JSX.Element {
                 >
                   <button
                     type="button"
-                    disabled={batch.retryableCount === 0 || !batch.hasAvailableEngine}
+                    disabled={!canRetry}
                     onClick={() => void batch.retryFailed()}
                     className="btn-interactive inline-flex w-full items-center justify-center gap-2 rounded-md bg-(--accent) px-4 py-2.5 text-[13px] font-semibold text-(--accent-text) hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-55"
                   >
