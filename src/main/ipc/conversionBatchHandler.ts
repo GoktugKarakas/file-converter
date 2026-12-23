@@ -3,12 +3,13 @@ import path from 'node:path'
 import { isSupportedFormat } from '../conversion/utils/fileValidation'
 import {
   ENGINE_PREFERENCES,
+  MAX_BATCH_SIZE,
   type BatchItemResult,
   type ConversionRequest,
   type EnginePreference
 } from '../../shared/conversion'
 
-export const MAX_BATCH_SIZE = 100
+export { MAX_BATCH_SIZE }
 
 function isValidAbsolutePath(value: unknown): value is string {
   return (
