@@ -1,6 +1,7 @@
 import {
   SOURCE_FORMATS,
   type BatchItemResult,
+  type BatchProgressEvent,
   type ConversionState,
   type EnginePreference,
   type EngineStatus,
@@ -219,54 +220,84 @@ export function getFormatBreakdown(items: readonly QueueItem[]): string[] {
   return Array.from(formats).sort()
 }
 
-export function getRetryableIndices(items: readonly QueueItem[]): number[] {
-  const indices: number[] = []
-  for (let i = 0; i < items.length; i++) {
-    if (items[i].status === 'failed' || items[i].status === 'cancelled') {
-      indices.push(i)
-    }
-  }
-  return indices
+export interface BatchQueue {
+  items: QueueItem[]
+  removingIds: Set<string>
+  hasRunBatch: boolean
+}
+
+export function remainingItems(queue: BatchQueue): QueueItem[] {
+  return queue.items.filter((item) => !queue.removingIds.has(item.id))
+}
+
+export function finishRemoval(queue: BatchQueue, ids: ReadonlySet<string>): BatchQueue {
+  const removingIds = new Set(queue.removingIds)
+  for (const id of ids) removingIds.delete(id)
+  if (removingIds.size === queue.removingIds.size) return queue
+
+  const items = queue.items.filter((item) => !ids.has(item.id))
+  return { items, removingIds, hasRunBatch: items.length > 0 && queue.hasRunBatch }
+}
+
+export function getRetryableIds(items: readonly QueueItem[]): string[] {
+  return items
+    .filter((item) => item.status === 'failed' || item.status === 'cancelled')
+    .map((item) => item.id)
+}
+
+export function prepareBatch(
+  queue: BatchQueue,
+  retrying: boolean
+): { items: QueueItem[]; submitted: QueueItem[] } {
+  const items = remainingItems(queue)
+  const retryIds = retrying ? new Set(getRetryableIds(items)) : null
+  const submitted = retryIds ? items.filter((item) => retryIds.has(item.id)) : items
+  const pending = items.map((item): QueueItem =>
+    !retryIds || retryIds.has(item.id) ? { ...item, status: 'pending', error: undefined } : item
+  )
+  return { items: pending, submitted }
+}
+
+export function applyBatchProgress(
+  items: readonly QueueItem[],
+  id: string,
+  event: BatchProgressEvent
+): QueueItem[] {
+  return items.map((item) =>
+    item.id !== id
+      ? item
+      : {
+          ...item,
+          status: event.status,
+          ...(event.outputPath !== undefined ? { outputPath: event.outputPath } : {}),
+          ...(event.engine !== undefined ? { engine: event.engine } : {}),
+          error:
+            event.error ??
+            (event.status === 'completed' || event.status === 'converting' ? undefined : item.error)
+        }
+  )
 }
 
 export function applyBatchResultsToQueue(
   items: readonly QueueItem[],
-  submittedIndices: readonly number[],
+  submittedIds: readonly string[],
   results: readonly BatchItemResult[]
 ): QueueItem[] {
-  const next = items.map((item) => ({ ...item }))
-
-  for (let i = 0; i < submittedIndices.length; i++) {
-    const queueIndex = submittedIndices[i]
-    const itemResult = results[i]
-    if (!itemResult || queueIndex < 0 || queueIndex >= next.length) {
-      continue
-    }
-
-    if (itemResult.success) {
-      next[queueIndex] = {
-        ...next[queueIndex],
+  const byId = new Map(submittedIds.map((id, index) => [id, results[index]]))
+  return items.map((item) => {
+    const result = byId.get(item.id)
+    if (!result) return item
+    if (result.success) {
+      return {
+        ...item,
         status: 'completed',
-        outputPath: itemResult.result.outputPath,
-        engine: itemResult.result.engine,
+        outputPath: result.result.outputPath,
+        engine: result.result.engine,
         error: undefined
       }
-    } else if (itemResult.cancelled) {
-      next[queueIndex] = {
-        ...next[queueIndex],
-        status: 'cancelled',
-        error: itemResult.error
-      }
-    } else {
-      next[queueIndex] = {
-        ...next[queueIndex],
-        status: 'failed',
-        error: itemResult.error
-      }
     }
-  }
-
-  return next
+    return { ...item, status: result.cancelled ? 'cancelled' : 'failed', error: result.error }
+  })
 }
 
 export function resolveEffectiveEngine(

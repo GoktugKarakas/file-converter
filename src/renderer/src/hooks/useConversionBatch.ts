@@ -11,12 +11,17 @@ import type {
 } from '../../../shared/conversion'
 import type { BatchSummary, DropZoneFeedback, QueueItem } from '../types/ui'
 import {
+  type BatchQueue,
+  applyBatchProgress,
+  finishRemoval,
+  prepareBatch,
+  remainingItems,
   applyBatchResultsToQueue,
   classifyIncomingFiles,
   deriveConversionState,
   findDuplicateOutputNames,
   getFormatBreakdown,
-  getRetryableIndices,
+  getRetryableIds,
   resolveEffectiveEngine,
   summarizeBatch
 } from '../utils/batchLifecycle'
@@ -84,23 +89,33 @@ function createQueueItem(file: FileMetadata): QueueItem {
 }
 
 export function useConversionBatch(options: UseConversionBatchOptions): UseConversionBatchResult {
-  const [items, setItems] = useState<QueueItem[]>([])
+  const [queue, setQueue] = useState<BatchQueue>(() => ({
+    items: [],
+    removingIds: new Set(),
+    hasRunBatch: false
+  }))
+  const { items, removingIds, hasRunBatch } = queue
+  // IPC callbacks can finish in the same render cycle. Publish each snapshot synchronously.
+  const queueRef = useRef(queue)
+  const publishQueue = useCallback((next: BatchQueue): void => {
+    queueRef.current = next
+    setQueue(next)
+  }, [])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
-  const [removingIds, setRemovingIds] = useState<Set<string>>(() => new Set())
   const [targetFormat, setTargetFormat] = useState<TargetFormat>('pdf')
 
   const [isConverting, setIsConverting] = useState(false)
   const [isCancelling, setIsCancelling] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
-  const [hasRunBatch, setHasRunBatch] = useState(false)
   const [batchError, setBatchError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [dropFeedback, setDropFeedback] = useState<DropZoneFeedback>(null)
   const [activeRunTotal, setActiveRunTotal] = useState(0)
   const [activeRunCompleted, setActiveRunCompleted] = useState(0)
 
-  const submittedIndicesRef = useRef<number[]>([])
-  const completedInRunRef = useRef<Set<number>>(new Set())
+  const submittedIdsRef = useRef<string[]>([])
+  const intakeVersion = useRef(0)
+  const completedInRunRef = useRef<Set<string>>(new Set())
   const feedbackTimerRef = useRef<number | null>(null)
   const removalTimersRef = useRef<number[]>([])
 
@@ -120,62 +135,63 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
     }
   }, [])
 
-  useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current !== null) {
-        window.clearTimeout(feedbackTimerRef.current)
-      }
-      for (const timer of removalTimersRef.current) {
-        window.clearTimeout(timer)
-      }
-      removalTimersRef.current = []
-    }
+  const invalidateIntake = useCallback((): void => {
+    intakeVersion.current++
+  }, [])
+
+  const cancelRemovals = useCallback((): void => {
+    for (const timer of removalTimersRef.current) window.clearTimeout(timer)
+    removalTimersRef.current = []
   }, [])
 
   useEffect(() => {
-    const unsubscribe = window.api.onConversionProgress((event: BatchProgressEvent) => {
-      const queueIndex = submittedIndicesRef.current[event.index]
-      if (queueIndex === undefined) return
+    return () => {
+      invalidateIntake()
+      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current)
+      cancelRemovals()
+    }
+  }, [cancelRemovals, invalidateIntake])
+
+  useEffect(() => {
+    return window.api.onConversionProgress((event: BatchProgressEvent) => {
+      const id = submittedIdsRef.current[event.index]
+      if (id === undefined) return
 
       if (
         event.status === 'completed' ||
         event.status === 'failed' ||
         event.status === 'cancelled'
       ) {
-        completedInRunRef.current.add(event.index)
+        completedInRunRef.current.add(id)
         setActiveRunCompleted(completedInRunRef.current.size)
       }
 
-      setItems((previous) => {
-        if (queueIndex < 0 || queueIndex >= previous.length) return previous
-        const next = [...previous]
-        const current = next[queueIndex]
-        next[queueIndex] = {
-          ...current,
-          status: event.status,
-          ...(event.outputPath !== undefined ? { outputPath: event.outputPath } : {}),
-          ...(event.engine !== undefined ? { engine: event.engine } : {}),
-          ...(event.error !== undefined
-            ? { error: event.error }
-            : event.status === 'completed' || event.status === 'converting'
-              ? { error: undefined }
-              : {})
-        }
-        return next
-      })
+      const current = queueRef.current
+      publishQueue({ ...current, items: applyBatchProgress(current.items, id, event) })
     })
+  }, [publishQueue])
 
-    return () => {
-      unsubscribe()
-    }
-  }, [])
+  const resetQueue = useCallback(
+    (nextItems: QueueItem[]): void => {
+      cancelRemovals()
+      publishQueue({ items: nextItems, removingIds: new Set(), hasRunBatch: false })
+      setSelectedIds(new Set())
+      setBatchError(null)
+      setNotice(null)
+      setActiveRunTotal(0)
+      setActiveRunCompleted(0)
+    },
+    [cancelRemovals, publishQueue]
+  )
 
   const appendFiles = useCallback(
     (incoming: FileMetadata[]): void => {
       if (incoming.length === 0) return
 
-      const shouldResetPreviousRun = hasRunBatch && !isConverting
-      const existingPaths = new Set(shouldResetPreviousRun ? [] : items.map((item) => item.path))
+      const current = queueRef.current
+      const existingPaths = new Set(
+        current.hasRunBatch ? [] : remainingItems(current).map((item) => item.path)
+      )
       const classification = classifyIncomingFiles(incoming, existingPaths)
 
       const noticeParts: string[] = []
@@ -194,9 +210,9 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
           `Skipped ${classification.duplicates} duplicate file${classification.duplicates === 1 ? '' : 's'}`
         )
       }
-      setNotice(noticeParts.length > 0 ? noticeParts.join(' · ') : null)
-
+      const notice = noticeParts.length > 0 ? noticeParts.join(' · ') : null
       if (classification.accepted.length === 0) {
+        setNotice(notice)
         if (classification.unsupported.length > 0) {
           showDropFeedback({ kind: 'invalid', message: 'Invalid file type' }, 2000)
         }
@@ -204,34 +220,34 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
       }
 
       const newItems = classification.accepted.map(createQueueItem)
-      showDropFeedback({ kind: 'added', count: newItems.length }, 1800)
-
-      if (shouldResetPreviousRun) {
-        setItems(newItems)
-        setSelectedIds(new Set())
-        setHasRunBatch(false)
-        setBatchError(null)
+      if (current.hasRunBatch) {
+        resetQueue(newItems)
       } else {
-        setItems((previous) => [...previous, ...newItems])
+        publishQueue({ ...current, items: [...current.items, ...newItems] })
         setBatchError(null)
       }
+      setNotice(notice)
+      showDropFeedback({ kind: 'added', count: newItems.length }, 1800)
     },
-    [hasRunBatch, isConverting, items, showDropFeedback]
+    [publishQueue, resetQueue, showDropFeedback]
   )
 
   const addFilesFromPicker = useCallback(async (): Promise<void> => {
-    if (isConverting) return
+    if (submittedIdsRef.current.length) return
+    const version = intakeVersion.current
     try {
       const selected = await window.api.selectFiles()
-      appendFiles(selected)
+      if (version === intakeVersion.current) appendFiles(selected)
     } catch (err) {
+      if (version !== intakeVersion.current) return
       setBatchError(err instanceof Error ? err.message : String(err))
     }
-  }, [appendFiles, isConverting])
+  }, [appendFiles])
 
   const addFilesFromDrop = useCallback(
     async (fileList: FileList): Promise<void> => {
-      if (isConverting) return
+      if (submittedIdsRef.current.length) return
+      const version = intakeVersion.current
       const files = Array.from(fileList)
       if (files.length === 0) return
 
@@ -255,6 +271,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
 
       try {
         const metadata = await window.api.inspectFiles(paths)
+        if (version !== intakeVersion.current) return
         if (metadata.length === 0) {
           setNotice('No valid files found. Folders are not supported.')
           showDropFeedback({ kind: 'invalid', message: 'Folders are not supported' }, 2000)
@@ -270,10 +287,11 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
           )
         }
       } catch (err) {
+        if (version !== intakeVersion.current) return
         setBatchError(err instanceof Error ? err.message : String(err))
       }
     },
-    [appendFiles, isConverting, showDropFeedback]
+    [appendFiles, showDropFeedback]
   )
 
   const chooseOutputDirectory = useCallback(async (): Promise<void> => {
@@ -300,41 +318,29 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
 
   const animateRemoveIds = useCallback(
     (ids: string[]): void => {
-      if (isConverting || ids.length === 0) return
-
-      const idSet = new Set(ids)
-      setRemovingIds((previous) => {
-        const next = new Set(previous)
-        for (const id of ids) next.add(id)
-        return next
-      })
-      setSelectedIds((previous) => {
-        const next = new Set(previous)
-        for (const id of ids) next.delete(id)
-        return next
-      })
+      if (submittedIdsRef.current.length) return
+      const current = queueRef.current
+      const requested = new Set(ids)
+      const exiting = new Set(
+        remainingItems(current)
+          .filter((item) => requested.has(item.id))
+          .map((item) => item.id)
+      )
+      if (!exiting.size) return
+      publishQueue({ ...current, removingIds: new Set([...current.removingIds, ...exiting]) })
+      setSelectedIds((previous) => new Set([...previous].filter((id) => !exiting.has(id))))
 
       const timer = window.setTimeout(() => {
         removalTimersRef.current = removalTimersRef.current.filter((entry) => entry !== timer)
-        setRemovingIds((previous) => {
-          const next = new Set(previous)
-          for (const id of ids) next.delete(id)
-          return next
-        })
-        setItems((previous) => {
-          const next = previous.filter((item) => !idSet.has(item.id))
-          if (next.length === 0) {
-            setHasRunBatch(false)
-            setBatchError(null)
-            setNotice(null)
-          }
-          return next
-        })
+        const latest = queueRef.current
+        const next = finishRemoval(latest, exiting)
+        if (next === latest) return
+        if (!next.items.length) resetQueue([])
+        else publishQueue(next)
       }, 150)
-
       removalTimersRef.current.push(timer)
     },
-    [isConverting]
+    [publishQueue, resetQueue]
   )
 
   const removeItem = useCallback(
@@ -350,6 +356,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   }, [animateRemoveIds, selectedIds])
 
   const toggleSelectItem = useCallback((id: string): void => {
+    if (queueRef.current.removingIds.has(id)) return
     setSelectedIds((previous) => {
       const next = new Set(previous)
       if (next.has(id)) next.delete(id)
@@ -359,91 +366,82 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   }, [])
 
   const selectAllItems = useCallback((): void => {
-    setSelectedIds(new Set(items.map((item) => item.id)))
-  }, [items])
+    setSelectedIds(new Set(remainingItems(queueRef.current).map((item) => item.id)))
+  }, [])
 
   const clearSelection = useCallback((): void => {
     setSelectedIds((previous) => (previous.size === 0 ? previous : new Set()))
   }, [])
 
   const clearQueue = useCallback((): void => {
-    if (isConverting) return
-    setItems([])
-    setSelectedIds(new Set())
-    setRemovingIds(new Set())
-    setHasRunBatch(false)
-    setBatchError(null)
-    setNotice(null)
-    setDropFeedback(null)
-    setActiveRunTotal(0)
-    setActiveRunCompleted(0)
-  }, [isConverting])
+    if (submittedIdsRef.current.length) return
+    invalidateIntake()
+    resetQueue([])
+    showDropFeedback(null, 0)
+  }, [invalidateIntake, resetQueue, showDropFeedback])
 
-  const runBatchForIndices = useCallback(
-    async (indices: number[], retrying: boolean): Promise<void> => {
-      if (isConverting || indices.length === 0 || !outputDirectory) return
-
-      const requests: ConversionRequest[] = indices.map((index) => ({
-        inputPath: items[index].path,
+  const runBatch = useCallback(
+    async (retrying: boolean): Promise<void> => {
+      if (submittedIdsRef.current.length || !outputDirectory) return
+      const { items, submitted } = prepareBatch(queueRef.current, retrying)
+      if (!submitted.length) return
+      const requests: ConversionRequest[] = submitted.map((item) => ({
+        inputPath: item.path,
         outputDirectory,
         targetFormat
       }))
 
-      submittedIndicesRef.current = indices
+      const ids = submitted.map((item) => item.id)
+      submittedIdsRef.current = ids
+      invalidateIntake()
+      cancelRemovals()
+      publishQueue({ items, removingIds: new Set(), hasRunBatch: true })
       completedInRunRef.current = new Set()
-
       setSelectedIds(new Set())
-      setActiveRunTotal(indices.length)
+      setActiveRunTotal(ids.length)
       setActiveRunCompleted(0)
       setIsConverting(true)
       setIsCancelling(false)
       setIsRetrying(retrying)
-      setHasRunBatch(true)
       setBatchError(null)
       setNotice(null)
 
-      setItems((previous) => {
-        const submittedSet = new Set(indices)
-        return previous.map((item, idx) =>
-          submittedSet.has(idx) ? { ...item, status: 'pending', error: undefined } : item
-        )
-      })
-
       try {
         const results = await window.api.convertBatch(requests, enginePreference)
-        setItems((previous) => applyBatchResultsToQueue(previous, indices, results))
+        const current = queueRef.current
+        publishQueue({ ...current, items: applyBatchResultsToQueue(current.items, ids, results) })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         setBatchError(message)
-        setItems((previous) => {
-          const submittedSet = new Set(indices)
-          return previous.map((item, idx) =>
-            submittedSet.has(idx) && (item.status === 'pending' || item.status === 'converting')
+        const current = queueRef.current
+        const submittedSet = new Set(ids)
+        publishQueue({
+          ...current,
+          items: current.items.map((item) =>
+            submittedSet.has(item.id) && (item.status === 'pending' || item.status === 'converting')
               ? { ...item, status: 'failed', error: message }
               : item
           )
         })
       } finally {
-        submittedIndicesRef.current = []
+        submittedIdsRef.current = []
         setIsConverting(false)
         setIsCancelling(false)
         setIsRetrying(false)
       }
     },
-    [enginePreference, isConverting, items, outputDirectory, targetFormat]
+    [
+      cancelRemovals,
+      enginePreference,
+      invalidateIntake,
+      outputDirectory,
+      publishQueue,
+      targetFormat
+    ]
   )
 
-  const startConversion = useCallback(async (): Promise<void> => {
-    if (items.length === 0) return
-    const allIndices = items.map((_item, idx) => idx)
-    await runBatchForIndices(allIndices, false)
-  }, [items, runBatchForIndices])
-
-  const retryFailed = useCallback(async (): Promise<void> => {
-    const retryIndices = getRetryableIndices(items)
-    if (retryIndices.length === 0) return
-    await runBatchForIndices(retryIndices, true)
-  }, [items, runBatchForIndices])
+  const startConversion = useCallback(() => runBatch(false), [runBatch])
+  const retryFailed = useCallback(() => runBatch(true), [runBatch])
 
   const cancelConversion = useCallback(async (): Promise<void> => {
     if (!isConverting || isCancelling) return
@@ -468,7 +466,7 @@ export function useConversionBatch(options: UseConversionBatchOptions): UseConve
   const summary = useMemo(() => summarizeBatch(items), [items])
   const formatBreakdown = useMemo(() => getFormatBreakdown(items), [items])
   const duplicateIds = useMemo(() => findDuplicateOutputNames(items), [items])
-  const retryableCount = useMemo(() => getRetryableIndices(items).length, [items])
+  const retryableCount = useMemo(() => getRetryableIds(remainingItems(queue)).length, [queue])
 
   const dismissNotice = useCallback((): void => {
     setNotice(null)

@@ -4,6 +4,9 @@ import { describe, test } from 'node:test'
 import type { BatchItemResult, FileMetadata } from '../../../shared/conversion'
 import type { QueueItem } from '../types/ui'
 import {
+  applyBatchProgress,
+  finishRemoval,
+  prepareBatch,
   applyBatchResultsToQueue,
   classifyIncomingFiles,
   deriveConversionState,
@@ -12,7 +15,7 @@ import {
   formatFileSize,
   formatFooterStatus,
   getFormatBreakdown,
-  getRetryableIndices,
+  getRetryableIds,
   summarizeBatch
 } from './batchLifecycle'
 import { stepZoomPercent } from './settingsStorage'
@@ -157,7 +160,7 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
       makeItem({ id: '5', status: 'cancelled' })
     ]
 
-    assert.deepEqual(getRetryableIndices(queue), [1, 4])
+    assert.deepEqual(getRetryableIds(queue), ['2', '5'])
   })
 
   test('keeps a prior success between failed and cancelled retry results', () => {
@@ -186,7 +189,7 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
       }
     ]
 
-    const merged = applyBatchResultsToQueue(queue, getRetryableIndices(queue), results)
+    const merged = applyBatchResultsToQueue(queue, getRetryableIds(queue), results)
     assert.deepEqual(merged, [
       { ...queue[0], status: 'failed', error: 'Export failed' },
       priorSuccess,
@@ -198,7 +201,7 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
     )
   })
 
-  test('extracts retryable indices and merges retry results without disturbing completed items', () => {
+  test('extracts retryable IDs and merges retry results without disturbing completed items', () => {
     const queue: QueueItem[] = [
       makeItem({
         id: '1',
@@ -216,8 +219,8 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
       })
     ]
 
-    const retryIndices = getRetryableIndices(queue)
-    assert.deepEqual(retryIndices, [1, 2])
+    const retryIds = getRetryableIds(queue)
+    assert.deepEqual(retryIds, ['2', '3'])
 
     const retryResults: BatchItemResult[] = [
       {
@@ -238,7 +241,7 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
       }
     ]
 
-    const merged = applyBatchResultsToQueue(queue, retryIndices, retryResults)
+    const merged = applyBatchResultsToQueue(queue, retryIds, retryResults)
     assert.equal(
       deriveConversionState(merged, { isConverting: false, batchError: null, hasRunBatch: true }),
       'completed'
@@ -249,6 +252,73 @@ describe('mixed-format classification, duplicate detection, and retry merging', 
     assert.equal(summary.cancelled, 0)
     assert.equal(summary.totalSizeBytes, 3072)
     assert.deepEqual(summary.enginesUsed.sort(), ['libre-office', 'ms-office'])
+  })
+})
+
+describe('queue mutations during removal and submission', () => {
+  const items = [
+    makeItem({ id: 'a', status: 'failed' }),
+    makeItem({ id: 'b', status: 'completed', outputPath: 'b.pdf' }),
+    makeItem({ id: 'c', status: 'cancelled' }),
+    makeItem({ id: 'd', status: 'failed' })
+  ]
+  const queue = { items, removingIds: new Set(['a', 'c']), hasRunBatch: true }
+
+  test('start and retry use the same remaining rows before and after the exit timer', () => {
+    const after = finishRemoval(queue, queue.removingIds)
+    for (const retry of [false, true]) {
+      const prepared = prepareBatch(queue, retry)
+      assert.deepEqual(prepared, prepareBatch(after, retry))
+      assert.deepEqual(
+        prepared.items.map((item) => item.id),
+        ['b', 'd']
+      )
+      assert.deepEqual(
+        prepared.submitted.map((item) => item.id),
+        retry ? ['d'] : ['b', 'd']
+      )
+    }
+    assert.deepEqual(prepareBatch(queue, true).items[0], items[1])
+    assert.equal(
+      prepareBatch({ ...queue, removingIds: new Set(['a', 'c', 'd']) }, true).submitted.length,
+      0
+    )
+    assert.equal(queue.items.length, 4)
+  })
+
+  test('last exit resets once and stale callbacks leave cleared and replacement queues alone', () => {
+    const exiting = { ...queue, items: [items[0]], removingIds: new Set(['a']) }
+    const cleared = finishRemoval(exiting, exiting.removingIds)
+    assert.deepEqual(cleared, { items: [], removingIds: new Set(), hasRunBatch: false })
+    assert.deepEqual(finishRemoval(exiting, exiting.removingIds), cleared)
+    assert.equal(finishRemoval(cleared, exiting.removingIds), cleared)
+    const replacement = { ...cleared, items: [makeItem({ id: 'new' })] }
+    assert.equal(finishRemoval(replacement, exiting.removingIds), replacement)
+  })
+
+  test('progress and final results follow moved IDs and skip missing rows', () => {
+    const ids = ['a', 'c', 'd']
+    const moved = [items[3], items[1], items[0]]
+    const event = {
+      index: 2,
+      status: 'failed' as const,
+      inputPath: items[3].path,
+      error: 'failed export'
+    }
+    const progress = applyBatchProgress(moved, ids[event.index], event)
+    assert.deepEqual(progress, [{ ...items[3], error: event.error }, items[1], items[0]])
+    assert.deepEqual(applyBatchProgress(progress, ids[1], event), progress)
+    const results: BatchItemResult[] = ids.map((id) => ({
+      success: true,
+      result: { inputPath: id, outputPath: id + '.pdf', engine: 'ms-office' }
+    }))
+    const merged = applyBatchResultsToQueue(progress, ids, results)
+    assert.deepEqual(
+      merged.map((item) => item.outputPath),
+      ['d.pdf', 'b.pdf', 'a.pdf']
+    )
+    assert.equal(merged[0].error, undefined)
+    assert.equal(merged[1], items[1])
   })
 })
 
