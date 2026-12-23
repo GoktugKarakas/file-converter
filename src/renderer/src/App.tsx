@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { ConversionWorkspace } from './components/ConversionWorkspace'
 import { FooterBar } from './components/FooterBar'
@@ -9,6 +9,7 @@ import { useAppMetadata } from './hooks/useAppMetadata'
 import { useAppSettings } from './hooks/useAppSettings'
 import { useConversionBatch } from './hooks/useConversionBatch'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
+import { usePreventFileNavigation } from './hooks/usePreventFileNavigation'
 
 export default function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -38,17 +39,7 @@ export default function App(): React.JSX.Element {
     onOutputDirectoryChange: (defaultOutputDirectory) => updateSettings({ defaultOutputDirectory })
   })
 
-  useEffect(() => {
-    const preventNavigation = (event: DragEvent): void => {
-      event.preventDefault()
-    }
-    window.addEventListener('dragover', preventNavigation)
-    window.addEventListener('drop', preventNavigation)
-    return () => {
-      window.removeEventListener('dragover', preventNavigation)
-      window.removeEventListener('drop', preventNavigation)
-    }
-  }, [])
+  usePreventFileNavigation()
 
   async function handleChooseDefaultOutputDirectory(): Promise<void> {
     const result = await chooseDefaultOutputDirectory()
