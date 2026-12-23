@@ -13,6 +13,7 @@ import { OutputDirectoryRow } from './components/OutputDirectoryRow'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { TitleBar } from './components/TitleBar'
 import { Tooltip } from './components/Tooltip'
+import { useAppMetadata } from './hooks/useAppMetadata'
 import { useAppSettings } from './hooks/useAppSettings'
 import { useConversionBatch } from './hooks/useConversionBatch'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
@@ -31,10 +32,9 @@ export default function App(): React.JSX.Element {
     zoomIn,
     zoomOut,
     resetZoom,
-    engineStatuses,
-    appVersion,
     chooseDefaultOutputDirectory
   } = useAppSettings()
+  const { engineStatuses, appVersion } = useAppMetadata(window.api)
 
   const handleEnginePreferenceChange = useCallback(
     (preferredEngine: EnginePreference): void => {
