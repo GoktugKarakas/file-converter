@@ -1,15 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { EngineStatus } from '../../../shared/conversion'
 import {
   DEFAULT_KEYBINDS,
+  DEFAULT_SETTINGS,
   sanitizeSettings,
   stepZoomPercent,
   type AppSettings,
   type KeybindAction,
   type KeybindMap
 } from '../../../shared/settings'
-import { loadSettingsCache, saveSettingsCache } from '../utils/settingsStorage'
+import { type DirectorySelectionResult, selectDirectorySafely } from '../utils/operationalErrors'
+
+const STORAGE_KEY = 'file-converter.settings.v1'
+
+function loadSettingsCache(): AppSettings {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) {
+      return { ...DEFAULT_SETTINGS, keybinds: { ...DEFAULT_KEYBINDS } }
+    }
+    const parsed: unknown = JSON.parse(raw)
+    return sanitizeSettings(parsed, DEFAULT_SETTINGS)
+  } catch {
+    return { ...DEFAULT_SETTINGS, keybinds: { ...DEFAULT_KEYBINDS } }
+  }
+}
+
+function saveSettingsCache(settings: AppSettings): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+  } catch {
+    // Ignore storage errors (e.g. quota exceeded or disabled storage).
+  }
+}
 
 export interface UseAppSettingsResult {
   settings: AppSettings
@@ -19,15 +42,15 @@ export interface UseAppSettingsResult {
   zoomIn: () => void
   zoomOut: () => void
   resetZoom: () => void
-  engineStatuses: EngineStatus[]
-  appVersion: string
-  chooseDefaultOutputDirectory: () => Promise<string | null>
+  drawerDirectoryError: string | null
+  dismissDrawerDirectoryError: () => void
+  chooseDefaultOutputDirectory: () => Promise<DirectorySelectionResult>
 }
 
 export function useAppSettings(): UseAppSettingsResult {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettingsCache())
-  const [engineStatuses, setEngineStatuses] = useState<EngineStatus[]>([])
-  const [appVersion, setAppVersion] = useState<string>('')
+  const [drawerDirectoryError, setDrawerDirectoryError] = useState<string | null>(null)
+  const dismissDrawerDirectoryError = useCallback(() => setDrawerDirectoryError(null), [])
   const settingsRef = useRef<AppSettings>(settings)
   const hasMountedThemeRef = useRef(false)
   const themeTransitionTimerRef = useRef<number | null>(null)
@@ -36,7 +59,8 @@ export function useAppSettings(): UseAppSettingsResult {
     settingsRef.current = settings
   }, [settings])
 
-  const persistPatch = useCallback((patch: Partial<AppSettings>): void => {
+  const updateSettings = useCallback((patch: Partial<AppSettings>): void => {
+    if (patch.defaultOutputDirectory !== undefined) setDrawerDirectoryError(null)
     const next = sanitizeSettings(patch, settingsRef.current)
     settingsRef.current = next
     setSettings(next)
@@ -52,13 +76,6 @@ export function useAppSettings(): UseAppSettingsResult {
       })
   }, [])
 
-  const updateSettings = useCallback(
-    (patch: Partial<AppSettings>): void => {
-      persistPatch(patch)
-    },
-    [persistPatch]
-  )
-
   const updateKeybind = useCallback(
     (action: KeybindAction, shortcut: string, swapWithAction?: KeybindAction): void => {
       const currentKeybinds = settingsRef.current.keybinds
@@ -70,30 +87,30 @@ export function useAppSettings(): UseAppSettingsResult {
       if (swapWithAction && swapWithAction !== action) {
         nextKeybinds[swapWithAction] = previousShortcut
       }
-      persistPatch({ keybinds: nextKeybinds })
+      updateSettings({ keybinds: nextKeybinds })
     },
-    [persistPatch]
+    [updateSettings]
   )
 
   const resetKeybinds = useCallback((): void => {
-    persistPatch({ keybinds: { ...DEFAULT_KEYBINDS } })
-  }, [persistPatch])
+    updateSettings({ keybinds: { ...DEFAULT_KEYBINDS } })
+  }, [updateSettings])
 
   const zoomIn = useCallback((): void => {
     const nextZoom = stepZoomPercent(settingsRef.current.zoomPercent, 'in')
     if (nextZoom === settingsRef.current.zoomPercent) return
-    persistPatch({ zoomPercent: nextZoom })
-  }, [persistPatch])
+    updateSettings({ zoomPercent: nextZoom })
+  }, [updateSettings])
 
   const zoomOut = useCallback((): void => {
     const nextZoom = stepZoomPercent(settingsRef.current.zoomPercent, 'out')
     if (nextZoom === settingsRef.current.zoomPercent) return
-    persistPatch({ zoomPercent: nextZoom })
-  }, [persistPatch])
+    updateSettings({ zoomPercent: nextZoom })
+  }, [updateSettings])
 
   const resetZoom = useCallback((): void => {
-    persistPatch({ zoomPercent: 100 })
-  }, [persistPatch])
+    updateSettings({ zoomPercent: 100 })
+  }, [updateSettings])
 
   useEffect(() => {
     let active = true
@@ -125,22 +142,7 @@ export function useAppSettings(): UseAppSettingsResult {
       }
     }
 
-    const loadInitialMetadata = async (): Promise<void> => {
-      try {
-        const [statuses, version] = await Promise.all([
-          window.api.getEngineStatuses(),
-          window.api.getAppVersion()
-        ])
-        if (!active) return
-        setEngineStatuses(statuses)
-        setAppVersion(version)
-      } catch {
-        // Keep safe defaults if metadata IPC fails.
-      }
-    }
-
     void hydrateSettings()
-    void loadInitialMetadata()
 
     return () => {
       active = false
@@ -203,13 +205,15 @@ export function useAppSettings(): UseAppSettingsResult {
     }
   }, [settings.zoomPercent])
 
-  const chooseDefaultOutputDirectory = useCallback(async (): Promise<string | null> => {
-    const selected = await window.api.selectOutputDirectory()
-    if (selected !== null) {
-      persistPatch({ defaultOutputDirectory: selected })
+  const chooseDefaultOutputDirectory = useCallback(async (): Promise<DirectorySelectionResult> => {
+    const result = await selectDirectorySafely(() => window.api.selectOutputDirectory())
+    if (result.status === 'selected') {
+      updateSettings({ defaultOutputDirectory: result.directory })
+    } else if (result.status === 'error') {
+      setDrawerDirectoryError(result.message)
     }
-    return selected
-  }, [persistPatch])
+    return result
+  }, [updateSettings])
 
   return {
     settings,
@@ -219,8 +223,8 @@ export function useAppSettings(): UseAppSettingsResult {
     zoomIn,
     zoomOut,
     resetZoom,
-    engineStatuses,
-    appVersion,
+    drawerDirectoryError,
+    dismissDrawerDirectoryError,
     chooseDefaultOutputDirectory
   }
 }

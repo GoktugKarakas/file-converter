@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useCallback, useState } from 'react'
 
 import { DEFAULT_KEYBINDS, type KeybindAction, type KeybindMap } from '../../../shared/settings'
 import {
@@ -12,12 +12,10 @@ import {
 import { AlertTriangleIcon, CloseIcon, RefreshIcon } from './Icons'
 
 interface KeybindsModalProps {
-  open: boolean
   keybinds: KeybindMap
   onClose: () => void
   onUpdateKeybind: (action: KeybindAction, shortcut: string, swapWithAction?: KeybindAction) => void
   onResetKeybinds: () => void
-  onRecordingChange: (recording: boolean) => void
 }
 
 interface PendingConflict {
@@ -33,25 +31,26 @@ function getActionLabel(action: KeybindAction): string {
 }
 
 export function KeybindsModal({
-  open,
   keybinds,
   onClose,
   onUpdateKeybind,
-  onResetKeybinds,
-  onRecordingChange
-}: KeybindsModalProps): React.JSX.Element | null {
+  onResetKeybinds
+}: KeybindsModalProps): React.JSX.Element {
   const [recordingAction, setRecordingAction] = useState<KeybindAction | null>(null)
   const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null)
 
-  const handleClose = (): void => {
-    setRecordingAction(null)
-    setPendingConflict(null)
-    onRecordingChange(false)
-    onClose()
-  }
+  const requestBinding = useCallback(
+    (action: KeybindAction, shortcut: string): void => {
+      setRecordingAction(null)
+      const conflictAction = findKeybindConflict(keybinds, action, shortcut)
+      setPendingConflict(conflictAction ? { action, shortcut, conflictAction } : null)
+      if (!conflictAction) onUpdateKeybind(action, shortcut)
+    },
+    [keybinds, onUpdateKeybind]
+  )
 
   useEffect(() => {
-    if (!open || recordingAction === null) return undefined
+    if (recordingAction === null) return undefined
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       event.preventDefault()
@@ -59,47 +58,26 @@ export function KeybindsModal({
 
       if (event.key === 'Escape') {
         setRecordingAction(null)
-        onRecordingChange(false)
         return
       }
 
       const combo = eventToShortcut(event)
-      if (!combo) return
-
-      const conflict = findKeybindConflict(keybinds, recordingAction, combo)
-      if (conflict) {
-        setPendingConflict({
-          action: recordingAction,
-          shortcut: combo,
-          conflictAction: conflict
-        })
-        setRecordingAction(null)
-        onRecordingChange(false)
-        return
-      }
-
-      onUpdateKeybind(recordingAction, combo)
-      setRecordingAction(null)
-      onRecordingChange(false)
+      if (combo) requestBinding(recordingAction, combo)
     }
 
     window.addEventListener('keydown', handleKeyDown, true)
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true)
     }
-  }, [keybinds, onRecordingChange, onUpdateKeybind, open, recordingAction])
-
-  if (!open) return null
+  }, [recordingAction, requestBinding])
 
   const startRecording = (action: KeybindAction): void => {
     setPendingConflict(null)
     setRecordingAction(action)
-    onRecordingChange(true)
   }
 
   const cancelRecording = (): void => {
     setRecordingAction(null)
-    onRecordingChange(false)
   }
 
   const confirmSwap = (): void => {
@@ -117,7 +95,7 @@ export function KeybindsModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-(--bg-scrim) p-4"
-      onClick={handleClose}
+      onClick={onClose}
       role="presentation"
     >
       <div
@@ -141,7 +119,7 @@ export function KeybindsModal({
           </div>
           <button
             type="button"
-            onClick={handleClose}
+            onClick={onClose}
             aria-label="Close keyboard shortcuts"
             className="btn-interactive ml-4 flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-(--text-secondary) hover:bg-(--bg-interactive) hover:text-(--text-primary)"
           >
@@ -220,7 +198,7 @@ export function KeybindsModal({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  onUpdateKeybind(def.action, DEFAULT_KEYBINDS[def.action])
+                                  requestBinding(def.action, DEFAULT_KEYBINDS[def.action])
                                 }
                                 title={`Reset to ${formatShortcutDisplay(DEFAULT_KEYBINDS[def.action])}`}
                                 aria-label={`Reset ${def.label} shortcut`}
@@ -273,7 +251,7 @@ export function KeybindsModal({
 
           <button
             type="button"
-            onClick={handleClose}
+            onClick={onClose}
             className="btn-interactive rounded-md bg-(--accent) px-4 py-1.5 text-[12px] font-semibold text-(--accent-text) hover:bg-(--accent-hover)"
           >
             Done

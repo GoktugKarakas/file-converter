@@ -11,8 +11,7 @@ import {
   type WebContents
 } from 'electron'
 
-import type { FileMetadata } from '../../shared/conversion'
-import { MAX_BATCH_SIZE } from './conversionBatchHandler'
+import { MAX_BATCH_SIZE, type FileMetadata } from '../../shared/conversion'
 
 function isValidAbsolutePath(value: unknown): value is string {
   return (

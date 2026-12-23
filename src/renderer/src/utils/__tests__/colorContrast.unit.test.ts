@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { THEME_PALETTES, getContrastRatio } from './colorContrast'
+import { THEME_PALETTES, getContrastRatio } from '../colorContrast'
 
 describe('THEME_PALETTES WCAG AA contrast verification', () => {
   for (const [themeName, palette] of Object.entries(THEME_PALETTES)) {

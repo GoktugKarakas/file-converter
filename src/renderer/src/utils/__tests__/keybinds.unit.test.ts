@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { DEFAULT_KEYBINDS, DEFAULT_SETTINGS, sanitizeSettings } from '../../../shared/settings'
+import { DEFAULT_KEYBINDS, DEFAULT_SETTINGS, sanitizeSettings } from '../../../../shared/settings'
 import {
   areKeybindsDefault,
   eventToShortcut,
   findKeybindConflict,
   formatShortcutDisplay,
   matchesShortcut
-} from './keybinds'
+} from '../keybinds'
 
 describe('keybinds utilities', () => {
   test('normalizes keyboard events into canonical shortcut strings', () => {

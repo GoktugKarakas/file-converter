@@ -1,6 +1,9 @@
 import {
+  MAX_BATCH_SIZE,
   SOURCE_FORMATS,
   type BatchItemResult,
+  type BatchProgressEvent,
+  type ConversionRequest,
   type ConversionState,
   type EnginePreference,
   type EngineStatus,
@@ -18,6 +21,10 @@ export interface IncomingFilesClassification {
   accepted: FileMetadata[]
   unsupported: string[]
   duplicates: number
+}
+
+export interface QueueAdditionClassification extends IncomingFilesClassification {
+  overCapacity: number
 }
 
 export interface FormatFooterStatusOptions {
@@ -42,15 +49,15 @@ const SUPPORTED_OFFICE_MIMES = new Set<string>([
   'application/vnd.ms-excel.sheet.macroenabled.12'
 ])
 
-export function isSupportedSourceExtension(extension: string): boolean {
+function isSupportedSourceExtension(extension: string): boolean {
   return SOURCE_FORMAT_SET.has(extension.toLowerCase())
 }
 
-export function normalizePathKey(filePath: string, caseInsensitive = true): string {
+function normalizePathKey(filePath: string, caseInsensitive = true): string {
   return caseInsensitive ? filePath.toLowerCase() : filePath
 }
 
-export function getFileStem(fileName: string): string {
+function getFileStem(fileName: string): string {
   const lastDot = fileName.lastIndexOf('.')
   return lastDot > 0 ? fileName.slice(0, lastDot) : fileName
 }
@@ -148,6 +155,51 @@ export function summarizeBatch(items: readonly QueueItem[]): BatchSummary {
   }
 }
 
+export function classifyQueueAddition(
+  queue: BatchQueue,
+  incoming: readonly FileMetadata[]
+): QueueAdditionClassification {
+  const existing = queue.hasRunBatch ? [] : remainingItems(queue)
+  const classified = classifyIncomingFiles(incoming, new Set(existing.map((item) => item.path)))
+  const available = Math.max(0, MAX_BATCH_SIZE - existing.length)
+  const accepted = classified.accepted.slice(0, available)
+  return { ...classified, accepted, overCapacity: classified.accepted.length - accepted.length }
+}
+
+export function formatIntakeNotice(
+  classification: Pick<QueueAdditionClassification, 'unsupported' | 'duplicates' | 'overCapacity'>,
+  skippedFolders = 0
+): string | null {
+  const noticeParts: string[] = []
+  if (classification.unsupported.length > 0) {
+    const preview = classification.unsupported.slice(0, 2).join(', ')
+    const more =
+      classification.unsupported.length > 2 ? ` +${classification.unsupported.length - 2} more` : ''
+    noticeParts.push(
+      `Skipped unsupported file${classification.unsupported.length === 1 ? '' : 's'}: ${preview}${more}`
+    )
+  }
+  if (classification.duplicates > 0) {
+    noticeParts.push(
+      `Skipped ${classification.duplicates} duplicate file${classification.duplicates === 1 ? '' : 's'}`
+    )
+  }
+  if (classification.overCapacity > 0) {
+    const count = classification.overCapacity
+    noticeParts.push(
+      `Skipped ${count} file${count === 1 ? '' : 's'} because the queue limit is ${MAX_BATCH_SIZE} files`
+    )
+  }
+  if (skippedFolders > 0) {
+    noticeParts.push(
+      noticeParts.length > 0
+        ? `Ignored ${skippedFolders} folder${skippedFolders === 1 ? '' : 's'}`
+        : `Ignored ${skippedFolders} folder${skippedFolders === 1 ? '' : 's'} or unreadable item${skippedFolders === 1 ? '' : 's'}`
+    )
+  }
+  return noticeParts.length > 0 ? noticeParts.join(' · ') : null
+}
+
 export function classifyIncomingFiles(
   files: readonly FileMetadata[],
   existingPaths: ReadonlySet<string>,
@@ -209,64 +261,161 @@ export function findDuplicateOutputNames(
   return collidingIds
 }
 
-export function getFormatBreakdown(items: readonly QueueItem[]): string[] {
-  const formats = new Set<string>()
-  for (const item of items) {
-    if (item.extension) {
-      formats.add(item.extension.toUpperCase())
-    }
-  }
-  return Array.from(formats).sort()
+export interface BatchQueue {
+  items: QueueItem[]
+  removingIds: Set<string>
+  hasRunBatch: boolean
 }
 
-export function getRetryableIndices(items: readonly QueueItem[]): number[] {
-  const indices: number[] = []
-  for (let i = 0; i < items.length; i++) {
-    if (items[i].status === 'failed' || items[i].status === 'cancelled') {
-      indices.push(i)
-    }
+export function remainingItems(queue: BatchQueue): QueueItem[] {
+  return queue.items.filter((item) => !queue.removingIds.has(item.id))
+}
+
+export function startRemoval(
+  queue: BatchQueue,
+  requestedIds: Iterable<string>,
+  editableIds: ReadonlySet<string>
+): { queue: BatchQueue; exiting: Set<string> } {
+  const requested = new Set(requestedIds)
+  const exiting = new Set(
+    remainingItems(queue)
+      .filter((item) => editableIds.has(item.id) && requested.has(item.id))
+      .map((item) => item.id)
+  )
+  if (exiting.size === 0) return { queue, exiting }
+  return {
+    queue: { ...queue, removingIds: new Set([...queue.removingIds, ...exiting]) },
+    exiting
   }
-  return indices
+}
+
+export function finishRemoval(queue: BatchQueue, ids: ReadonlySet<string>): BatchQueue {
+  const removingIds = new Set(queue.removingIds)
+  for (const id of ids) removingIds.delete(id)
+  if (removingIds.size === queue.removingIds.size) return queue
+
+  const items = queue.items.filter((item) => !ids.has(item.id))
+  return { items, removingIds, hasRunBatch: items.length > 0 && queue.hasRunBatch }
+}
+
+export function getRetryableIds(items: readonly QueueItem[]): string[] {
+  return items
+    .filter((item) => item.status === 'failed' || item.status === 'cancelled')
+    .map((item) => item.id)
+}
+
+export function prepareBatch(
+  queue: BatchQueue,
+  retrying: boolean
+): { items: QueueItem[]; submitted: QueueItem[] } {
+  const items = remainingItems(queue)
+  const retryIds = retrying ? new Set(getRetryableIds(items)) : null
+  const submitted = retryIds ? items.filter((item) => retryIds.has(item.id)) : items
+  const pending = items.map((item): QueueItem =>
+    !retryIds || retryIds.has(item.id) ? { ...item, status: 'pending', error: undefined } : item
+  )
+  return { items: pending, submitted }
+}
+
+export interface BatchSubmission {
+  ids: string[]
+  requests: ConversionRequest[]
+  enginePreference: EnginePreference
+  outputDirectory: string
+}
+
+export function createSubmission(
+  submitted: readonly QueueItem[],
+  enginePreference: EnginePreference,
+  outputDirectory: string,
+  targetFormat: ConversionRequest['targetFormat']
+): BatchSubmission {
+  const requests = submitted.map(({ path }) => ({
+    inputPath: path,
+    outputDirectory,
+    targetFormat
+  }))
+  return { ids: submitted.map(({ id }) => id), requests, enginePreference, outputDirectory }
+}
+
+export function successfulDirectory(
+  items: readonly QueueItem[],
+  submission: BatchSubmission,
+  previous: string
+): string {
+  const ids = new Set(submission.ids)
+  return items.some((item) => ids.has(item.id) && item.status === 'completed')
+    ? submission.outputDirectory
+    : previous
+}
+
+export interface FolderActions {
+  result: string
+  shortcut: string
+}
+
+export function resolveFolderActions(
+  state: ConversionState,
+  configured: string,
+  successful: string
+): FolderActions {
+  const result = state === 'completed' || state === 'partial' ? successful : ''
+  return { result, shortcut: result || configured }
+}
+
+export function applyBatchProgress(
+  items: readonly QueueItem[],
+  id: string,
+  event: BatchProgressEvent
+): QueueItem[] {
+  return items.map((item) =>
+    item.id !== id
+      ? item
+      : {
+          ...item,
+          status: event.status,
+          ...(event.outputPath !== undefined ? { outputPath: event.outputPath } : {}),
+          ...(event.engine !== undefined ? { engine: event.engine } : {}),
+          error:
+            event.error ??
+            (event.status === 'completed' || event.status === 'converting' ? undefined : item.error)
+        }
+  )
 }
 
 export function applyBatchResultsToQueue(
   items: readonly QueueItem[],
-  submittedIndices: readonly number[],
+  submittedIds: readonly string[],
   results: readonly BatchItemResult[]
 ): QueueItem[] {
-  const next = items.map((item) => ({ ...item }))
-
-  for (let i = 0; i < submittedIndices.length; i++) {
-    const queueIndex = submittedIndices[i]
-    const itemResult = results[i]
-    if (!itemResult || queueIndex < 0 || queueIndex >= next.length) {
-      continue
-    }
-
-    if (itemResult.success) {
-      next[queueIndex] = {
-        ...next[queueIndex],
+  const byId = new Map(submittedIds.map((id, index) => [id, results[index]]))
+  return items.map((item) => {
+    const result = byId.get(item.id)
+    if (!result) return item
+    if (result.success) {
+      return {
+        ...item,
         status: 'completed',
-        outputPath: itemResult.result.outputPath,
-        engine: itemResult.result.engine,
+        outputPath: result.result.outputPath,
+        engine: result.result.engine,
         error: undefined
       }
-    } else if (itemResult.cancelled) {
-      next[queueIndex] = {
-        ...next[queueIndex],
-        status: 'cancelled',
-        error: itemResult.error
-      }
-    } else {
-      next[queueIndex] = {
-        ...next[queueIndex],
-        status: 'failed',
-        error: itemResult.error
-      }
     }
-  }
+    return { ...item, status: result.cancelled ? 'cancelled' : 'failed', error: result.error }
+  })
+}
 
-  return next
+export function applyBatchFailureToQueue(
+  items: readonly QueueItem[],
+  submittedIds: readonly string[],
+  message: string
+): QueueItem[] {
+  const submittedSet = new Set(submittedIds)
+  return items.map((item) =>
+    submittedSet.has(item.id) && (item.status === 'pending' || item.status === 'converting')
+      ? { ...item, status: 'failed', error: message }
+      : item
+  )
 }
 
 export function resolveEffectiveEngine(

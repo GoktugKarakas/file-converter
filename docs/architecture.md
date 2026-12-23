@@ -6,7 +6,7 @@ File Converter is an Electron desktop application that converts local office doc
 
 The application is organized into four layers:
 
-- **Shared (`src/shared/`):** Pure TypeScript contracts, validation helpers, and default settings with zero Node or Electron imports.
+- **Shared (`src/shared/`):** Pure TypeScript contracts, shared limits (`MAX_BATCH_SIZE`), validation helpers, and default settings with zero Node or Electron imports.
 - **Main Process (`src/main/`):** Application lifecycle, IPC validation/handlers, persistent `SettingsStore`, `ConversionManager`, engine adapters, and OS utilities.
 - **Preload (`src/preload/`):** Sandboxed `contextBridge` API exposing strictly typed capabilities to the renderer.
 - **Renderer (`src/renderer/src/`):** React 19 + Tailwind CSS v4 interface managing the batch lifecycle (`idle` → `ready` → `converting` → `completed` / `partial` / `failed`), queue selection, live progress, settings drawer, and keybind customization modal.
@@ -87,19 +87,29 @@ Both adapters implement `ConversionEngine` (`id`, `isAvailable()`, `supports(sou
 
 ### 3.5 IPC Handlers (`src/main/ipc/`)
 
-- **`files.ts`:** Native open/save dialogs parented to sender window, file metadata inspection (`files:select`, `files:inspect`), default output directory (`app.getPath('documents')`), and validated `shell.openPath` (`files:open-directory`).
-- **`conversions.ts` & `conversionBatchHandler.ts`:** Validates batch request arrays (`MAX_BATCH_SIZE = 100`, absolute NUL-free paths, supported formats, valid engine preference), prevents overlapping batches, forwards `conversions:progress` events, handles `conversions:cancel`, and exposes `conversions:engines`.
+- **`files.ts`:** Native open dialogs parented to sender window, file metadata inspection (`files:select`, `files:select-output`, `files:inspect` enforcing `MAX_BATCH_SIZE`), default output directory (`files:default-output` returning `app.getPath('documents')`), and validated `shell.openPath` (`files:open-directory`).
+- **`conversions.ts` & `conversionBatchHandler.ts`:** Validates batch request arrays (using shared `MAX_BATCH_SIZE` from `src/shared/conversion.ts`, absolute NUL-free paths, supported formats, valid engine preference), prevents overlapping batches, forwards `conversions:progress` events, handles `conversions:cancel`, and exposes `conversions:engines`.
 - **`settings.ts`:** `settings:get` and `settings:update` backed by `SettingsStore`.
 - **`window.ts`:** Window minimize/toggle-maximize/close/is-maximized and runtime `app:version`.
 
 ### 3.6 Renderer (`src/renderer/src/`)
 
-- **`App.tsx` & Hooks (`hooks/`):**
-  - `useAppSettings`: Hydrates settings from `window.api.getSettings()` (using `localStorage` only as an instant first-paint cache), applies theme/zoom, fetches engine statuses and runtime `appVersion`.
-  - `useConversionBatch`: Manages queue items, drag-and-drop classification, duplicate stem warnings, animated add/remove, selection, live progress updates, partial retries, and cancellation. Engine preference and output directory bind directly to persistent settings.
-  - `useKeyboardShortcuts`: Dynamic shortcut dispatcher driven by user-configurable `settings.keybinds`, paused while recording a new shortcut.
-- **Pure Utilities (`utils/`):** `batchLifecycle.ts`, `keybinds.ts`, `colorContrast.ts`, `settingsStorage.ts`.
-- **Components (`components/`):** `TitleBar`, `DropZone` (4 states), `ConversionControls`, `EngineSelect`, `ConversionProgressCard`, `BatchSummaryBanner`, `FileQueue`, `OutputDirectoryRow`, `SettingsDrawer`, `KeybindsModal`, `FooterBar`, `Tooltip`, and `Icons`.
+- **`App.tsx`:** Connects settings, metadata and the batch hook to the title bar, conversion workspace, drawer, footer and shortcut modal. Coordinates queue focus, shortcut commands and directory error dismissal across sections. It marks background regions `inert` while `KeybindsModal` is open, coordinates global overlays, and applies layered dismissal priority (`recording` → open `EngineSelect` menu → `KeybindsModal` → `SettingsDrawer` → operational error → info notice → queue selection).
+- **Hooks (`hooks/`):**
+  - `useAppSettings`: Hydrates settings from `window.api.getSettings()` (using `localStorage` only as an instant first-paint cache), applies theme/zoom effects, manages preference/keybind updates, and owns the settings cache, default directory picker and drawer-specific directory error. Cancelling the picker leaves feedback unchanged.
+  - `useAppMetadata`: Fetches engine statuses and runtime `appVersion` independently, ignoring late responses after unmount. Empty engine statuses optimistically allow conversion while discovery is pending or unavailable, so **Ready does not confirm engine detection**.
+  - `usePreventFileNavigation`: Prevents browser navigation on dragover and drop for the lifetime of App, even when the drop zone is hidden.
+  - `useConversionBatch`: Single owner of queue items, `MAX_BATCH_SIZE` capacity enforcement, stable ID tracking across 150 ms exit animations and async intake invalidation, selection, active-run progress/cancellation, partial retries, operational vs. batch/row error separation, and per-submission preference/destination capture with `resultDirectory` independent of live setting changes.
+  - `useKeyboardShortcuts`: Maintains a single `window` keydown listener (`useEffectEvent`) dispatching user-configurable `settings.keybinds`, blocking background commands when `KeybindsModal` is open, and requiring queue focus for queue selection/deletion shortcuts. Capture-phase listeners in `KeybindsModal` and `EngineSelect` handle local shortcut recording and open dropdown dismissal.
+- **Components (`components/`)** — `ConversionWorkspace` composes file intake, progress, summary, engine controls, notices, the queue, the configured directory and conversion actions. It consumes a type-only `ConversionWorkspaceBatch` contract from the batch hook and passes focused props to child components. The hook result extends this contract with application commands such as clearing the queue. App coordinates clearing with drawer feedback. The workspace holds no separate queue or run state.
+- **Utilities (`utils/`)** — `batchLifecycle.ts` derives state and handles queue transitions. `batchActions.ts` defines eligibility, including whether the selection contains editable rows. Buttons and shortcuts use the same primary command in the batch hook to start or retry. `conversionActions.ts` derives button presentation. `operationalErrors.ts`, `keybinds.ts` and `colorContrast.ts` handle feedback, shortcuts and contrast calculations.
+- **Types (`types/ui.ts`)** — Shared renderer data includes queue items, summaries, drop feedback and footer status. Component props and hook interfaces stay with their owners.
+
+#### Dependency direction and tests
+
+App composes components and calls hooks. Components and hooks can use renderer utilities, renderer types and shared contracts. Utilities do not import React, components or hooks. Hooks own application effects and access privileged operations through the preload bridge. The title bar uses the same bridge for native window controls. Local menu and recording listeners stay with their components.
+
+Renderer unit tests live beside their subjects in `hooks/__tests__/` and `utils/__tests__/`. The recursive npm scripts distinguish `*.unit.test.ts` from `*.integration.test.ts`. The Node TypeScript project checks renderer tests and the web project excludes them.
 
 ## 4. Packaging & Runtime Boundaries
 

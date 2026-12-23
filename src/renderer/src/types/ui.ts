@@ -1,5 +1,3 @@
-export type { AppSettings, ThemePreference } from '../../../shared/settings'
-
 export type QueueItemStatus = 'pending' | 'converting' | 'completed' | 'failed' | 'cancelled'
 
 export interface QueueItem {
