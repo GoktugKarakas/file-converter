@@ -1,5 +1,3 @@
-import { useEffect } from 'react'
-
 import type { EngineStatus } from '../../../shared/conversion'
 import type { AppSettings, ThemePreference } from '../types/ui'
 import { formatCompactPath } from '../utils/batchLifecycle'
@@ -42,19 +40,6 @@ export function SettingsDrawer({
   onResetZoom,
   onChooseDefaultOutputDirectory
 }: SettingsDrawerProps): React.JSX.Element {
-  useEffect(() => {
-    if (!open) return undefined
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [onClose, open])
-
   const minZoom = ZOOM_STEPS[0]
   const maxZoom = ZOOM_STEPS[ZOOM_STEPS.length - 1]
 
@@ -81,6 +66,7 @@ export function SettingsDrawer({
       <aside
         aria-label="Settings"
         aria-hidden={!open}
+        inert={!open}
         className={`fixed top-9 right-0 bottom-9 z-30 flex w-72 flex-col overflow-hidden bg-(--bg-surface) transition-[transform,width,visibility,border-color] duration-200 ease-out min-[860px]:static min-[860px]:z-auto min-[860px]:shrink-0 min-[860px]:translate-x-0 ${
           open
             ? 'visible translate-x-0 border-l border-(--border-subtle) min-[860px]:w-80'
@@ -114,6 +100,8 @@ export function SettingsDrawer({
               </h3>
 
               <EngineSelect
+                key={String(open)}
+                dismissShortcut={settings.keybinds.dismiss}
                 label="Preferred engine"
                 value={settings.preferredEngine}
                 engineStatuses={engineStatuses}

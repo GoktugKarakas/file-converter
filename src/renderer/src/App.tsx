@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { EnginePreference } from '../../shared/conversion'
 import { BatchSummaryBanner } from './components/BatchSummaryBanner'
@@ -21,7 +21,6 @@ import { formatShortcutDisplay } from './utils/keybinds'
 export default function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [keybindsOpen, setKeybindsOpen] = useState(false)
-  const [isRecordingKeybind, setIsRecordingKeybind] = useState(false)
   const queueContainerRef = useRef<HTMLDivElement | null>(null)
 
   const {
@@ -114,39 +113,25 @@ export default function App(): React.JSX.Element {
     }
   }, [batch, keybindsOpen, settingsOpen])
 
-  const shortcutHandlers = useMemo(
-    () => ({
-      keybinds: settings.keybinds,
-      disabled: isRecordingKeybind,
-      queueContainerRef,
-      hasQueueSelection: batch.selectedIds.size > 0,
-      onAddFiles: () => void batch.addFilesFromPicker(),
-      onOpenOutputFolder: () => {
-        if (batch.outputDirectory) void batch.openOutputFolder()
-      },
-      onPrimaryAction: handlePrimaryAction,
-      onToggleSettings: () => setSettingsOpen((prev) => !prev),
-      onOpenKeybinds: () => setKeybindsOpen((prev) => !prev),
-      onSelectAllQueue: batch.selectAllItems,
-      onDeleteSelected: batch.removeSelectedItems,
-      onEscape: handleEscape,
-      onZoomIn: zoomIn,
-      onZoomOut: zoomOut,
-      onResetZoom: resetZoom
-    }),
-    [
-      batch,
-      handleEscape,
-      handlePrimaryAction,
-      isRecordingKeybind,
-      resetZoom,
-      settings.keybinds,
-      zoomIn,
-      zoomOut
-    ]
-  )
-
-  useKeyboardShortcuts(shortcutHandlers)
+  useKeyboardShortcuts({
+    keybinds: settings.keybinds,
+    keybindsOpen,
+    queueContainerRef,
+    hasQueueSelection: batch.selectedIds.size > 0,
+    onAddFiles: () => void batch.addFilesFromPicker(),
+    onOpenOutputFolder: () => {
+      if (batch.outputDirectory) void batch.openOutputFolder()
+    },
+    onPrimaryAction: handlePrimaryAction,
+    onToggleSettings: () => setSettingsOpen((prev) => !prev),
+    onOpenKeybinds: () => setKeybindsOpen((prev) => !prev),
+    onSelectAllQueue: batch.selectAllItems,
+    onDeleteSelected: batch.removeSelectedItems,
+    onEscape: handleEscape,
+    onZoomIn: zoomIn,
+    onZoomOut: zoomOut,
+    onResetZoom: resetZoom
+  })
 
   const { keybinds } = settings
 
@@ -154,7 +139,7 @@ export default function App(): React.JSX.Element {
     <div className="flex h-screen flex-col overflow-hidden bg-(--bg-canvas) text-(--text-primary)">
       <TitleBar />
 
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div inert={keybindsOpen} className="relative flex min-h-0 flex-1 overflow-hidden">
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-5 sm:px-8">
           <div className="mx-auto flex h-full min-h-0 w-full max-w-160 flex-col gap-4">
             {isIdleOrReady && (
@@ -169,6 +154,7 @@ export default function App(): React.JSX.Element {
                 />
 
                 <ConversionControls
+                  dismissShortcut={keybinds.dismiss}
                   enginePreference={batch.enginePreference}
                   engineStatuses={engineStatuses}
                   targetFormat={batch.targetFormat}
@@ -199,6 +185,7 @@ export default function App(): React.JSX.Element {
             {isFinishedWithIssues && (
               <div className="shrink-0">
                 <ConversionControls
+                  dismissShortcut={keybinds.dismiss}
                   enginePreference={batch.enginePreference}
                   engineStatuses={engineStatuses}
                   targetFormat={batch.targetFormat}
@@ -394,32 +381,33 @@ export default function App(): React.JSX.Element {
         />
       </div>
 
-      <FooterBar
-        state={conversionState}
-        total={summary.total}
-        activeCompleted={batch.activeRunCompleted}
-        activeTotal={batch.activeRunTotal}
-        succeeded={summary.succeeded}
-        failed={summary.failed}
-        cancelled={summary.cancelled}
-        enginePreference={batch.enginePreference}
-        engineStatuses={engineStatuses}
-        keybinds={keybinds}
-        version={appVersion}
-        settingsOpen={settingsOpen}
-        keybindsOpen={keybindsOpen}
-        onToggleSettings={() => setSettingsOpen((prev) => !prev)}
-        onOpenKeybinds={() => setKeybindsOpen(true)}
-      />
-
-      <KeybindsModal
-        open={keybindsOpen}
-        keybinds={keybinds}
-        onClose={() => setKeybindsOpen(false)}
-        onUpdateKeybind={updateKeybind}
-        onResetKeybinds={resetKeybinds}
-        onRecordingChange={setIsRecordingKeybind}
-      />
+      <div inert={keybindsOpen} className="contents">
+        <FooterBar
+          state={conversionState}
+          total={summary.total}
+          activeCompleted={batch.activeRunCompleted}
+          activeTotal={batch.activeRunTotal}
+          succeeded={summary.succeeded}
+          failed={summary.failed}
+          cancelled={summary.cancelled}
+          enginePreference={batch.enginePreference}
+          engineStatuses={engineStatuses}
+          keybinds={keybinds}
+          version={appVersion}
+          settingsOpen={settingsOpen}
+          keybindsOpen={keybindsOpen}
+          onToggleSettings={() => setSettingsOpen((prev) => !prev)}
+          onOpenKeybinds={() => setKeybindsOpen(true)}
+        />
+      </div>
+      {keybindsOpen && (
+        <KeybindsModal
+          keybinds={keybinds}
+          onClose={() => setKeybindsOpen(false)}
+          onUpdateKeybind={updateKeybind}
+          onResetKeybinds={resetKeybinds}
+        />
+      )}
     </div>
   )
 }

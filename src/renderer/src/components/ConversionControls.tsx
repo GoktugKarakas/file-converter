@@ -5,6 +5,7 @@ interface ConversionControlsProps {
   enginePreference: EnginePreference
   engineStatuses: readonly EngineStatus[]
   targetFormat: TargetFormat
+  dismissShortcut: string
   disabled: boolean
   onEngineChange: (value: EnginePreference) => void
 }
@@ -13,6 +14,7 @@ export function ConversionControls({
   enginePreference,
   engineStatuses,
   targetFormat,
+  dismissShortcut,
   disabled,
   onEngineChange
 }: ConversionControlsProps): React.JSX.Element {
@@ -20,6 +22,7 @@ export function ConversionControls({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
       <div className="min-w-0 flex-1">
         <EngineSelect
+          dismissShortcut={dismissShortcut}
           label="Conversion engine"
           value={enginePreference}
           engineStatuses={engineStatuses}
